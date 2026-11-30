@@ -195,6 +195,29 @@ describe("POST /api/collect", () => {
     expect(sawLimit).toBe(true);
   });
 
+  it("throttles a flooding client without blocking other visitors", async () => {
+    await seedSite();
+    let flooderLimited = false;
+    for (let i = 0; i < 60; i++) {
+      const res = await POST(collectRequest({ sid: SID, p: "/flood" }));
+      if (res.status === 429) {
+        flooderLimited = true;
+        break;
+      }
+    }
+    expect(flooderLimited).toBe(true);
+
+    const before = await eventCount();
+    const res = await POST(
+      collectRequest(
+        { sid: SID, p: "/" },
+        { "x-forwarded-for": "198.51.100.23" },
+      ),
+    );
+    expect(res.status).toBe(202);
+    expect(await eventCount()).toBe(before + 1);
+  });
+
   it("never writes the ip or raw user agent to logs", async () => {
     await seedSite();
     const lines: string[] = [];
