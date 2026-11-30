@@ -197,7 +197,7 @@ Buckets with no data are included with zeros so charts render continuous axes. `
             { "key": "/",        "pageviews": 2400, "visitors": 1800 } ] }
 ```
 
-Rows are ordered by pageviews desc. Sentinels are translated before the response: referrer `''` becomes `"(direct)"`, country `'ZZ'` becomes `"Unknown"`. `400` `invalid_range` for a bad dimension or limit.
+Rows are ordered by pageviews desc, ties broken by visitors desc and then by the raw key ascending, so the order and the top-`limit` cut are stable across requests. Sentinels are translated before the response: referrer `''` becomes `"(direct)"`, country `'ZZ'` becomes `"Unknown"`. `400` `invalid_range` for a bad dimension or limit.
 
 ### GET /api/stats/events?site=pk_x8f2ab31&range=30d&limit=10
 
@@ -212,7 +212,7 @@ Rows are ordered by pageviews desc. Sentinels are translated before the response
             { "name": "purchase", "count": 88 } ] }
 ```
 
-Top named custom events by summed `count` over the range, ordered by count desc. Reads `rollup_custom_event_daily` only (never a raw table). `400` `invalid_range` for a bad range or limit; `404` `not_found` for an unknown site.
+Top named custom events by summed `count` over the range, ordered by count desc with ties broken by name ascending. Reads `rollup_custom_event_daily` only (never a raw table). `400` `invalid_range` for a bad range or limit; `404` `not_found` for an unknown site.
 
 ### GET /api/stats/goals?site=pk_x8f2ab31&range=7d
 
