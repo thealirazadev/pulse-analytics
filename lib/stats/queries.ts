@@ -133,7 +133,12 @@ function mapSentinel(dimension: Dimension, key: string): string {
   return dimension === "country" ? key.trim() : key;
 }
 
-/** Top-N breakdown for a dimension over the range, ordered by pageviews desc. */
+/**
+ * Top-N breakdown for a dimension over the range, ordered by pageviews desc.
+ * Ties are broken by visitors desc and then by the key, so the order (and
+ * which rows make the cut at `limit`) is the same on every request instead of
+ * whatever order Postgres happened to aggregate in.
+ */
 export async function getBreakdown(
   siteId: number,
   range: ResolvedRange,
@@ -173,7 +178,7 @@ export async function getBreakdown(
       ),
     )
     .groupBy(keyColumn)
-    .orderBy(desc(pageviews))
+    .orderBy(desc(pageviews), desc(visitors), asc(keyColumn))
     .limit(limit);
 
   return rows.map((r) => ({
@@ -218,7 +223,10 @@ export async function getGoals(
   return rows;
 }
 
-/** Top named custom events by summed count over the range (rollup table only). */
+/**
+ * Top named custom events by summed count over the range (rollup table only).
+ * Ties are broken by name so the list and its top-N cut are stable.
+ */
 export async function getCustomEvents(
   siteId: number,
   range: ResolvedRange,
@@ -236,7 +244,7 @@ export async function getCustomEvents(
       ),
     )
     .groupBy(rollupCustomEventDaily.name)
-    .orderBy(desc(count))
+    .orderBy(desc(count), asc(rollupCustomEventDaily.name))
     .limit(limit);
   return rows;
 }
