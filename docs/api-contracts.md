@@ -136,7 +136,12 @@ by their numeric `id` (admin-only; no public surface).
 - `kind` is `path` or `event`. `name` is non-empty, max 80 chars. `match` is validated by
   reusing the ingest validators: a normalized path for `path` goals (query/fragment stripped,
   must start with `/`), a custom-event name (`^[A-Za-z0-9._-]{1,64}$`) for `event` goals.
-- `201`: the goal object (same shape as above).
+- `201`: the goal object (same shape as above). Before responding, the goal is backfilled from
+  raw data still on hand: completions are recomputed for every UTC day the 72-hour raw window
+  covers in full, through today, so they show without waiting for the next rollup run. The day
+  only partly inside the window is skipped (it would read as a complete but low count). Insert
+  and backfill share a transaction; if the backfill fails the response is `500` and no goal is
+  stored.
 - `400` `invalid_payload`: bad `kind`, `name`, or `match`, or a missing `site`.
 - `404` `not_found`: unknown `site`.
 - `409` `conflict`: the site already has a goal for this (kind, target).
