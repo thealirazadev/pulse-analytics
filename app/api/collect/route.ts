@@ -142,8 +142,10 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       return accepted();
     }
 
-    // 6. Per-site rate limit.
-    if (!allowRequest(beacon.sid)) {
+    // 6. Rate limit per client and per site. The IP is held in memory only
+    // (the limiter keeps a keyed hash of it) and never stored or logged.
+    const ip = extractClientIp(req);
+    if (!allowRequest(beacon.sid, ip)) {
       logger.info("ingest_rejected", {
         code: "rate_limited",
         status: 429,
@@ -187,7 +189,6 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     // leaves this scope.
     const device = classifyDevice(userAgent);
     const referrerHost = reduceReferrer(beacon.referrer, matched.domain);
-    const ip = extractClientIp(req);
     const country = await lookupCountry(ip);
     const salt = await getTodaySalt();
     const visitorHash = computeVisitorHash(salt, matched.id, ip, userAgent);
