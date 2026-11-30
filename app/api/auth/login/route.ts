@@ -7,13 +7,13 @@ import { createSession } from "@/lib/auth/session";
 import { getEnv, isProductionUrl } from "@/lib/env";
 import { apiError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
+import { resolveClientIp } from "@/lib/net/clientIp";
 
 export const dynamic = "force-dynamic";
 
+/** Limiter key: the client IP as seen by the trusted proxy, held in memory only. */
 function sourceKey(req: NextRequest): string {
-  const forwarded = req.headers.get("x-forwarded-for");
-  if (forwarded) return forwarded.split(",")[0]?.trim() || "unknown";
-  return req.headers.get("x-real-ip")?.trim() || "unknown";
+  return resolveClientIp(req.headers, getEnv().TRUSTED_PROXY_HOPS) || "unknown";
 }
 
 function safeStringEqual(a: string, b: string): boolean {
