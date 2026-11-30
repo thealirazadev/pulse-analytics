@@ -11,7 +11,7 @@ import {
 } from "./sql";
 
 const HOUR_MS = 3_600_000;
-const RAW_RETENTION_HOURS = 72;
+export const RAW_RETENTION_HOURS = 72;
 const GRACE_MS = 5 * 60 * 1000;
 const MAX_BUCKETS_PER_RUN = 78;
 // Fixed key so only one rollup run proceeds at a time (advisory lock).
