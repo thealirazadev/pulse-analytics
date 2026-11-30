@@ -214,4 +214,22 @@ describe("POST /api/collect", () => {
     expect(joined).not.toContain(DESKTOP_UA);
     expect(joined).not.toContain("Mozilla");
   });
+
+  it("accepts a beacon from the www alias of the registered domain", async () => {
+    const siteId = await seedSite();
+    const res = await POST(
+      collectRequest(
+        { sid: SID, p: "/", r: "https://www.example.com/landing" },
+        { origin: `https://www.${DOMAIN}` },
+      ),
+    );
+    expect(res.status).toBe(202);
+    const rows = await getDb()
+      .select()
+      .from(eventRaw)
+      .where(eq(eventRaw.siteId, siteId));
+    expect(rows).toHaveLength(1);
+    // Internal navigation between the apex and www is not external traffic.
+    expect(rows[0]!.referrerHost).toBeNull();
+  });
 });
