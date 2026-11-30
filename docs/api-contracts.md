@@ -245,11 +245,14 @@ a raw table). `400` `invalid_range` for a bad range; `404` `not_found` for an un
 - `200`:
 
 ```json
-{ "hoursProcessed": 2, "daysRecomputed": 1, "rawPruned": 1840,
-  "saltsDestroyed": 1, "finalizedThrough": "2026-07-18T08:00:00Z" }
+{ "hoursProcessed": 2, "daysRecomputed": 1, "daysFailed": 0,
+  "rawPruned": 1840, "saltsDestroyed": 1,
+  "finalizedThrough": "2026-07-18T08:00:00Z" }
 ```
 
 `rawPruned` is the total rows removed from both raw tables (`event_raw` and `custom_event_raw`), which share the 72-hour retention window. `daysRecomputed` covers the pageview, custom-event, and goal daily rollups together (they share each day's transaction). Goals add no new raw table and no new prune step.
+
+`daysRecomputed` counts days whose daily recompute committed; `daysFailed` counts days whose recompute failed and was rolled back. A failed day holds `finalizedThrough` at that day's start (never earlier than where the run began), so the next call re-covers the day and retries it, and its raw rows are kept until it succeeds.
 
 - `401` `unauthorized` - missing/wrong bearer token.
 - `409` `conflict` - a previous run is still in progress (advisory lock held); the caller just waits for the next tick.
