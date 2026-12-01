@@ -20,6 +20,8 @@ export const ROLLUP_LOCK_KEY = 428_913_570;
 export interface RollupSummary {
   hoursProcessed: number;
   daysRecomputed: number;
+  /** Days whose daily recompute failed; the watermark stays on the earliest. */
+  daysFailed: number;
   rawPruned: number;
   saltsDestroyed: number;
   finalizedThrough: string;
@@ -112,6 +114,7 @@ async function execute(now: Date): Promise<RollupSummary> {
   }
 
   const touchedDays = new Set(processed.map((b) => utcDayString(b)));
+  const failedDays: string[] = [];
   for (const day of touchedDays) {
     try {
       // Pageview, custom-event, and goal rollups for the day share one
@@ -122,6 +125,7 @@ async function execute(now: Date): Promise<RollupSummary> {
         await recomputeGoalDay(tx, day);
       });
     } catch (err) {
+      failedDays.push(day);
       logger.error("rollup_day_failed", {
         day,
         message: err instanceof Error ? err.message : "unknown",
@@ -131,14 +135,25 @@ async function execute(now: Date): Promise<RollupSummary> {
 
   // Advance the watermark to the end of the newest hour that is both processed
   // and over by at least the grace period (guards in-flight inserts).
+  //
+  // A day whose daily recompute failed holds the watermark back to that day's
+  // start (never behind where this run began). Days are only recomputed when
+  // the run touches one of their hours, so letting the watermark move past a
+  // failed day would leave its daily rollups stale for good, and the prune
+  // step below would then delete the raw rows needed to repair them. Holding
+  // it back makes the next run re-cover that day and retry the recompute.
   const graceBoundaryMs = floorHour(nowMs - GRACE_MS);
   const lastProcessedEndMs =
     processed.length > 0
       ? processed[processed.length - 1]!.getTime() + HOUR_MS
       : finalizedThroughMs;
+  const firstFailedDayStartMs =
+    failedDays.length > 0
+      ? Math.min(...failedDays.map((d) => Date.parse(`${d}T00:00:00Z`)))
+      : Number.POSITIVE_INFINITY;
   const newFinalizedMs = Math.max(
     finalizedThroughMs,
-    Math.min(graceBoundaryMs, lastProcessedEndMs),
+    Math.min(graceBoundaryMs, lastProcessedEndMs, firstFailedDayStartMs),
   );
   const newFinalized = new Date(newFinalizedMs);
 
@@ -169,7 +184,8 @@ async function execute(now: Date): Promise<RollupSummary> {
 
   const summary: RollupSummary = {
     hoursProcessed: processed.length,
-    daysRecomputed: touchedDays.size,
+    daysRecomputed: touchedDays.size - failedDays.length,
+    daysFailed: failedDays.length,
     rawPruned,
     saltsDestroyed,
     finalizedThrough: newFinalized.toISOString(),
