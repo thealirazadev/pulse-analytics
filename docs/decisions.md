@@ -123,6 +123,17 @@ DNT or GPC. Because the script is async, `document.currentScript` can be null, s
 `pulse("event", name)` global is always defined, so calling it before the snippet is configured, or
 under DNT, is a safe no-op and never throws into the host page.
 
+Two kinds of page load are never counted because a person did not look at them. A page Chrome
+prerenders through speculation rules runs the snippet before the user opens it, and often they never
+do; while `document.prerendering` is true the snippet sends nothing, custom events included, and the
+pageview goes out on `prerenderingchange` when the page is actually shown. A browser driven by
+WebDriver (Selenium, Puppeteer, Playwright, headless Chrome) sets `navigator.webdriver` and is
+treated like DNT, because its user agent looks like a normal browser and the server-side bot filter
+cannot tell. Server-side, the bot list in `lib/ingest/device.ts` is grouped by kind and covers AI
+agents that browse for a user (`ChatGPT-User`, `Perplexity-User`, `Claude-User`), test runners
+(Cypress, jsdom) and more HTTP clients, and it no longer drops real people on Cubot phones or in the
+Pinterest and Telegram in-app browsers.
+
 ## 13. Frontend failure states are visible and honest
 
 Bug found: `DeleteSiteButton` ignored the DELETE response and closed the dialog as if the delete had
