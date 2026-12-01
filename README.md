@@ -161,6 +161,22 @@ The job is idempotent and catch-up safe: it recomputes from the watermark to now
 so missed runs self-heal. It also prunes raw events past 72 hours on days it has
 finished and destroys expired daily salts.
 
+### Ingest rate limit
+
+`POST /api/collect` allows each site 10 events per second sustained, with a burst
+of 50, and answers anything past that with `429` (the event is not stored). That
+suits a small or medium site; a busy one can hit it during ordinary traffic and
+quietly lose pageviews. Raise it in `.env`:
+
+- `INGEST_RATE_LIMIT_PER_SECOND` - sustained events per second per site
+  (default `10`)
+- `INGEST_RATE_LIMIT_BURST` - the most events a site can send at once after a
+  quiet spell (default: five seconds of the sustained rate)
+
+Both must be whole numbers; an invalid value fails the ingest request with a
+clear message in the server log rather than silently using the default. The
+limit is per process and in memory, so a restart resets it.
+
 ## Test
 
 Unit, component, and integration tests run with Vitest. Integration tests need a
