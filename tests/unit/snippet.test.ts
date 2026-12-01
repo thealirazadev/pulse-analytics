@@ -35,6 +35,27 @@ describe("snippet behavior", () => {
     new Function(code)();
   }
 
+  function setPrerendering(value: boolean) {
+    Object.defineProperty(document, "prerendering", {
+      value,
+      configurable: true,
+    });
+  }
+
+  /**
+   * Run the snippet and return the prerenderingchange handler it registered.
+   * Calling the handler directly (instead of dispatching the event) keeps
+   * listeners left over from earlier runs in this shared document out of it.
+   */
+  function runCapturingPrerenderHandler(): () => void {
+    const spy = vi.spyOn(document, "addEventListener");
+    run();
+    const call = spy.mock.calls.find(([type]) => type === "prerenderingchange");
+    spy.mockRestore();
+    expect(call).toBeDefined();
+    return call![1] as () => void;
+  }
+
   function lastBody(): { sid: string; p: string } {
     const call = beacon.mock.calls.at(-1)!;
     return JSON.parse(String(call[1]));
@@ -54,6 +75,11 @@ describe("snippet behavior", () => {
       value: undefined,
       configurable: true,
     });
+    Object.defineProperty(navigator, "webdriver", {
+      value: false,
+      configurable: true,
+    });
+    setPrerendering(false);
     // undo any wrapping from a previous run before re-evaluating the snippet
     history.pushState = nativePush;
     history.replaceState = nativeReplace;
@@ -144,5 +170,60 @@ describe("snippet behavior", () => {
     expect(typeof w.pulse).toBe("function");
     expect(() => w.pulse("event", "signup")).not.toThrow();
     expect(beacon).not.toHaveBeenCalled();
+  });
+
+  it("sends nothing from an automated (WebDriver) browser", () => {
+    Object.defineProperty(navigator, "webdriver", {
+      value: true,
+      configurable: true,
+    });
+    installScript();
+    run();
+    history.pushState({}, "", "/pricing");
+    (window as unknown as { pulse: (t: string, e: string) => void }).pulse(
+      "event",
+      "signup",
+    );
+    expect(beacon).not.toHaveBeenCalled();
+  });
+
+  it("waits for a prerendered page to be shown before counting it", () => {
+    setPrerendering(true);
+    installScript();
+    const onShown = runCapturingPrerenderHandler();
+    expect(beacon).not.toHaveBeenCalled();
+
+    setPrerendering(false);
+    onShown();
+    expect(beacon).toHaveBeenCalledTimes(1);
+    expect(lastBody().p).toBe("/");
+  });
+
+  it("drops custom events fired while the page is still prerendering", () => {
+    setPrerendering(true);
+    installScript();
+    runCapturingPrerenderHandler();
+    (window as unknown as { pulse: (t: string, e: string) => void }).pulse(
+      "event",
+      "signup",
+    );
+    expect(beacon).not.toHaveBeenCalled();
+  });
+
+  it("does not count a prerendered page that is never shown", () => {
+    setPrerendering(true);
+    installScript();
+    runCapturingPrerenderHandler();
+    history.pushState({}, "", "/pricing");
+    expect(beacon).not.toHaveBeenCalled();
+  });
+
+  it("counts a page that was never prerendered exactly once", () => {
+    installScript();
+    const onShown = runCapturingPrerenderHandler();
+    expect(beacon).toHaveBeenCalledTimes(1);
+    // A stray prerenderingchange must not double count the same path.
+    onShown();
+    expect(beacon).toHaveBeenCalledTimes(1);
   });
 });
