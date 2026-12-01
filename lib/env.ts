@@ -13,7 +13,16 @@ export interface Env {
   /** Empty string disables geo lookup; everything else must be an absolute path. */
   GEOIP_DB_PATH: string;
   APP_URL: string;
+  /**
+   * Number of reverse proxies in front of the app that append to
+   * X-Forwarded-For. The client IP is read that many entries from the right.
+   * Optional; defaults to 1 (one proxy such as nginx or Caddy).
+   */
+  TRUSTED_PROXY_HOPS: number;
 }
+
+export const DEFAULT_TRUSTED_PROXY_HOPS = 1;
+const MAX_TRUSTED_PROXY_HOPS = 10;
 
 const REQUIRED: Array<keyof Env> = [
   "DATABASE_URL",
@@ -44,6 +53,8 @@ export function getEnv(): Env {
     );
   }
 
+  const trustedProxyHops = parseTrustedProxyHops(process.env.TRUSTED_PROXY_HOPS);
+
   cached = {
     DATABASE_URL: process.env.DATABASE_URL as string,
     SESSION_SECRET: process.env.SESSION_SECRET as string,
@@ -52,9 +63,27 @@ export function getEnv(): Env {
     CRON_SECRET: process.env.CRON_SECRET as string,
     GEOIP_DB_PATH: process.env.GEOIP_DB_PATH ?? "",
     APP_URL: process.env.APP_URL as string,
+    TRUSTED_PROXY_HOPS: trustedProxyHops,
   };
 
   return cached;
+}
+
+/**
+ * Parse TRUSTED_PROXY_HOPS. Unset or blank means the default; anything that is
+ * not a whole number in 1..10 fails fast rather than silently trusting the
+ * wrong header entry.
+ */
+function parseTrustedProxyHops(raw: string | undefined): number {
+  if (raw === undefined || raw.trim() === "") return DEFAULT_TRUSTED_PROXY_HOPS;
+  const value = raw.trim();
+  const n = Number(value);
+  if (!/^\d+$/.test(value) || n < 1 || n > MAX_TRUSTED_PROXY_HOPS) {
+    throw new Error(
+      `TRUSTED_PROXY_HOPS must be a whole number from 1 to ${MAX_TRUSTED_PROXY_HOPS}, got "${raw}".`,
+    );
+  }
+  return n;
 }
 
 /** True when APP_URL is https, used to decide the Secure cookie flag. */

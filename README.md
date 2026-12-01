@@ -78,6 +78,9 @@ Fill in `.env`:
 - `APP_URL` - the public base URL (`http://localhost:3000` in dev)
 - `GEOIP_DB_PATH` - optional absolute path to a MaxMind GeoLite2-Country.mmdb;
   leave empty to disable country resolution (countries show as "Unknown")
+- `TRUSTED_PROXY_HOPS` - optional, default `1`: how many reverse proxies in
+  front of the app append to `X-Forwarded-For`. The client IP is read that many
+  entries from the right, so a client-supplied prefix cannot pick its own IP
 
 Apply the database schema:
 

@@ -75,10 +75,13 @@ pulse-analytics expects the operator to:
   generate them with a CSPRNG (`openssl rand -hex 32`);
 - serve the app over HTTPS in production, so `APP_URL` is `https://` and the
   session cookie is issued with `Secure`;
-- run behind a reverse proxy that sets a trustworthy `X-Forwarded-For`. The
-  client IP is read from that header; a proxy that passes through a
-  client-supplied value lets a caller influence the geo lookup, the visitor
-  hash, and the login attempt limiter;
+- run behind a reverse proxy that appends the peer address to
+  `X-Forwarded-For` (nginx `$proxy_add_x_forwarded_for`, Caddy, most load
+  balancers), and set `TRUSTED_PROXY_HOPS` to the number of such proxies in
+  front of the app (default `1`). The client IP is read that many entries from
+  the right of the header, so anything a caller prepends is ignored. A wrong
+  hop count, or exposing the app with no proxy at all, lets a caller influence
+  the geo lookup, the visitor hash, and the login attempt limiter;
 - run the rollup cron. Salt destruction and raw-event pruning are part of that
   job, so a stopped scheduler means old salts and raw events are retained
   longer than intended.
