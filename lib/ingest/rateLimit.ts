@@ -1,13 +1,13 @@
+import { getIngestRateLimit } from "./rateLimitConfig";
+
 /**
  * Per-site in-memory token bucket. Correct for this single-instance,
  * self-hosted deployment; a restart resets the buckets (harmless) and a
  * multi-instance deployment would need a shared store (out of scope).
  *
- * Sustained 10 req/s with a burst of 50. Constants live here, not in config.
+ * Sustained 10 req/s with a burst of 50 by default; both are configurable
+ * through the environment (see `rateLimitConfig.ts`).
  */
-
-const REFILL_PER_SECOND = 10;
-const BURST_CAPACITY = 50;
 
 interface Bucket {
   tokens: number;
@@ -22,16 +22,17 @@ const buckets = new Map<string, Bucket>();
  * drops.
  */
 export function allowRequest(key: string, now: number = Date.now()): boolean {
+  const { refillPerSecond, burst } = getIngestRateLimit();
   let bucket = buckets.get(key);
   if (!bucket) {
-    bucket = { tokens: BURST_CAPACITY, updatedAt: now };
+    bucket = { tokens: burst, updatedAt: now };
     buckets.set(key, bucket);
   }
 
   const elapsedSeconds = Math.max(0, (now - bucket.updatedAt) / 1000);
   bucket.tokens = Math.min(
-    BURST_CAPACITY,
-    bucket.tokens + elapsedSeconds * REFILL_PER_SECOND,
+    burst,
+    bucket.tokens + elapsedSeconds * refillPerSecond,
   );
   bucket.updatedAt = now;
 
