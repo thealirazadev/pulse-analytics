@@ -1,9 +1,10 @@
 import { asc, eq } from "drizzle-orm";
 import { NextResponse, type NextRequest } from "next/server";
 import { readRequestSession } from "@/lib/auth/session";
-import { getDb } from "@/lib/db/client";
-import { goal, site } from "@/lib/db/schema";
+import { getDb, getSql } from "@/lib/db/client";
+import { goal, site, type Goal } from "@/lib/db/schema";
 import { apiError } from "@/lib/errors";
+import { backfillGoal } from "@/lib/goals/backfill";
 import { serializeGoal } from "@/lib/goals/serialize";
 import { validateGoal } from "@/lib/goals/validate";
 import { logger } from "@/lib/logger";
@@ -28,6 +29,27 @@ function pgError(err: unknown): PgErrorFields {
       typeof source.constraint_name === "string"
         ? source.constraint_name
         : undefined,
+  };
+}
+
+/** A `goal` row as returned by raw SQL on a transaction connection. */
+interface GoalRowSql {
+  id: number;
+  site_id: number;
+  name: string;
+  kind: string;
+  match_value: string;
+  created_at: Date;
+}
+
+function toGoal(row: GoalRowSql): Goal {
+  return {
+    id: row.id,
+    siteId: row.site_id,
+    name: row.name,
+    kind: row.kind,
+    matchValue: row.match_value,
+    createdAt: row.created_at,
   };
 }
 
@@ -85,17 +107,25 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     const siteId = await resolveSiteId(publicId);
     if (siteId === null) return apiError("not_found");
 
-    const rows = await getDb()
-      .insert(goal)
-      .values({
-        siteId,
-        kind: valid.value.kind,
-        name: valid.value.name,
-        matchValue: valid.value.matchValue,
-      })
-      .returning();
-    logger.info("goal_created", { siteId, goalId: rows[0]!.id });
-    return NextResponse.json(serializeGoal(rows[0]!), { status: 201 });
+    const { kind, name, matchValue } = valid.value;
+    // Insert and backfill in one transaction: a goal is either created with
+    // its completions for the days raw data still covers, or not at all, so a
+    // failed backfill never leaves a goal that silently reads zero for them.
+    const { created, days } = await getSql().begin(async (tx) => {
+      const rows = await tx<GoalRowSql[]>`
+        INSERT INTO goal (site_id, kind, name, match_value)
+        VALUES (${siteId}, ${kind}, ${name}, ${matchValue})
+        RETURNING id, site_id, name, kind, match_value, created_at
+      `;
+      const row = toGoal(rows[0]!);
+      return { created: row, days: await backfillGoal(tx, row.id) };
+    });
+    logger.info("goal_created", {
+      siteId,
+      goalId: created.id,
+      backfilledDays: days.length,
+    });
+    return NextResponse.json(serializeGoal(created), { status: 201 });
   } catch (err) {
     const { code, constraint } = pgError(err);
     if (code === "23505" && constraint === "goal_site_kind_match_uq") {

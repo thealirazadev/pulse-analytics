@@ -142,9 +142,11 @@ change. The conversion rate is `completions / visitors`, where `visitors` is the
 range's summed daily unique visitors (the same figure the summary tiles show).
 Because completions are total occurrences and visitors is unique-per-day summed,
 the rate is "completions per visitor" and can exceed 100% for a repeatable goal.
-Completions appear after the next rollup run. A new goal is not backfilled: the
-job only recomputes the days it is processing, which in normal running is the
-current UTC day, so a goal counts that day's earlier events but not older days.
+A new goal is backfilled when you register it: its completions are counted for
+every UTC day still fully inside the 72-hour raw window, through today, so they
+show straight away. The partly retained oldest day is skipped rather than shown
+with a partial count, and days before it stay empty because their raw events
+are already gone. After that the rollup job keeps the goal current.
 
 ### Scheduling the aggregation job
 
