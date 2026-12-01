@@ -70,6 +70,13 @@ of 10/s with a burst of 50 (`429`), and bot user agents. DNT, GPC and bot drops 
 from an untracked one. An event is always attributed to the site its own site id names, and the
 origin must match that site, so one site cannot poison another's numbers.
 
+The origin match, and the self-referral check that drops a site's own host from the referrer
+breakdown, treat a registered domain and its `www.` alias as the same site, in either direction.
+Most sites answer on both (one redirecting to the other), and an exact match used to make a site
+registered as `example.com` but served from `www.example.com` reject every beacon with `403`, so
+it never verified and recorded nothing. Only the `www.` label is folded: `blog.example.com` still
+needs its own registration, and suffix look-alikes such as `www.example.com.evil.net` never match.
+
 ## 8. Rollups are pinned to UTC
 
 Bug found during review: `date_trunc('hour', ts)` and `::date` day bounds are evaluated in the
