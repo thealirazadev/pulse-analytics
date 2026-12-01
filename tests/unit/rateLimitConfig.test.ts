@@ -58,9 +58,9 @@ describe("resolveIngestRateLimit", () => {
 });
 
 describe("allowRequest with a configured limit", () => {
-  // One request to a site's bucket at time t. Kept in one place so the call
-  // shape only has to change here if the limiter grows more keys.
-  const hit = (siteKey: string, t: number) => allowRequest(siteKey, t);
+  // One request to a site's bucket at time t. No client IP, so only the
+  // configurable per-site level applies.
+  const hit = (siteKey: string, t: number) => allowRequest(siteKey, "", t);
 
   const saved = {
     rate: process.env.INGEST_RATE_LIMIT_PER_SECOND,
