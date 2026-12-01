@@ -73,6 +73,22 @@ describe("auth routes", () => {
     expect(last).toBe(429);
   });
 
+  it("keeps rate limiting when the caller rotates a spoofed X-Forwarded-For", async () => {
+    // Behind one proxy the caller controls everything left of the last entry,
+    // so changing it must not reset the attempt budget.
+    let last = 200;
+    for (let i = 0; i < 6; i++) {
+      const res = await login(
+        loginRequest(
+          { email: EMAIL, password: "x" },
+          { "x-forwarded-for": `198.51.100.${i}, 10.0.0.1` },
+        ),
+      );
+      last = res.status;
+    }
+    expect(last).toBe(429);
+  });
+
   it("logout clears the cookie when authenticated", async () => {
     const token = createSession(EMAIL);
     const req = new NextRequest("http://localhost:3000/api/auth/logout", {

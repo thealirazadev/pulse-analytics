@@ -70,6 +70,13 @@ of 10/s with a burst of 50 (`429`), and bot user agents. DNT, GPC and bot drops 
 from an untracked one. An event is always attributed to the site its own site id names, and the
 origin must match that site, so one site cannot poison another's numbers.
 
+The origin match, and the self-referral check that drops a site's own host from the referrer
+breakdown, treat a registered domain and its `www.` alias as the same site, in either direction.
+Most sites answer on both (one redirecting to the other), and an exact match used to make a site
+registered as `example.com` but served from `www.example.com` reject every beacon with `403`, so
+it never verified and recorded nothing. Only the `www.` label is folded: `blog.example.com` still
+needs its own registration, and suffix look-alikes such as `www.example.com.evil.net` never match.
+
 ## 8. Rollups are pinned to UTC
 
 Bug found during review: `date_trunc('hour', ts)` and `::date` day bounds are evaluated in the
@@ -122,6 +129,17 @@ DNT or GPC. Because the script is async, `document.currentScript` can be null, s
 `querySelector("script[data-site]")` and derives the collect URL from its own `src`. The
 `pulse("event", name)` global is always defined, so calling it before the snippet is configured, or
 under DNT, is a safe no-op and never throws into the host page.
+
+Two kinds of page load are never counted because a person did not look at them. A page Chrome
+prerenders through speculation rules runs the snippet before the user opens it, and often they never
+do; while `document.prerendering` is true the snippet sends nothing, custom events included, and the
+pageview goes out on `prerenderingchange` when the page is actually shown. A browser driven by
+WebDriver (Selenium, Puppeteer, Playwright, headless Chrome) sets `navigator.webdriver` and is
+treated like DNT, because its user agent looks like a normal browser and the server-side bot filter
+cannot tell. Server-side, the bot list in `lib/ingest/device.ts` is grouped by kind and covers AI
+agents that browse for a user (`ChatGPT-User`, `Perplexity-User`, `Claude-User`), test runners
+(Cypress, jsdom) and more HTTP clients, and it no longer drops real people on Cubot phones or in the
+Pinterest and Telegram in-app browsers.
 
 ## 13. Frontend failure states are visible and honest
 

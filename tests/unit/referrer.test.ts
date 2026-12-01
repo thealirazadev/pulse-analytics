@@ -18,4 +18,12 @@ describe("reduceReferrer", () => {
     expect(reduceReferrer("", "example.com")).toBeNull();
     expect(reduceReferrer("not a url", "example.com")).toBeNull();
   });
+
+  it("treats the www alias of the site's domain as a self-referral", () => {
+    expect(reduceReferrer("https://www.example.com/a", "example.com")).toBeNull();
+    expect(reduceReferrer("https://example.com/a", "www.example.com")).toBeNull();
+    expect(reduceReferrer("https://blog.example.com/", "example.com")).toBe(
+      "blog.example.com",
+    );
+  });
 });

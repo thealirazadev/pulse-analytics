@@ -98,6 +98,26 @@ describe("POST /api/collect", () => {
     expect(rows[0]!.visitorHash).toBe(rows[1]!.visitorHash);
   });
 
+  it("hashes the proxy-appended IP, so a spoofed X-Forwarded-For prefix is ignored", async () => {
+    await seedSite();
+    await POST(collectRequest({ sid: SID, p: "/" }));
+    await POST(
+      collectRequest(
+        { sid: SID, p: "/" },
+        { "x-forwarded-for": `198.51.100.9, ${CLIENT_IP}` },
+      ),
+    );
+    await POST(
+      collectRequest(
+        { sid: SID, p: "/" },
+        { "x-forwarded-for": `192.0.2.44, ${CLIENT_IP}` },
+      ),
+    );
+    const rows = await getDb().select().from(eventRaw);
+    expect(rows).toHaveLength(3);
+    expect(new Set(rows.map((r) => r.visitorHash)).size).toBe(1);
+  });
+
   it("rejects a mismatched origin with 403 and stores nothing", async () => {
     await seedSite();
     const res = await POST(
@@ -236,5 +256,23 @@ describe("POST /api/collect", () => {
     expect(joined).not.toContain(CLIENT_IP);
     expect(joined).not.toContain(DESKTOP_UA);
     expect(joined).not.toContain("Mozilla");
+  });
+
+  it("accepts a beacon from the www alias of the registered domain", async () => {
+    const siteId = await seedSite();
+    const res = await POST(
+      collectRequest(
+        { sid: SID, p: "/", r: "https://www.example.com/landing" },
+        { origin: `https://www.${DOMAIN}` },
+      ),
+    );
+    expect(res.status).toBe(202);
+    const rows = await getDb()
+      .select()
+      .from(eventRaw)
+      .where(eq(eventRaw.siteId, siteId));
+    expect(rows).toHaveLength(1);
+    // Internal navigation between the apex and www is not external traffic.
+    expect(rows[0]!.referrerHost).toBeNull();
   });
 });

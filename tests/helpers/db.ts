@@ -1,6 +1,7 @@
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { sql } from "drizzle-orm";
 import { getDb, getSql } from "@/lib/db/client";
+import { resetSaltCache } from "@/lib/privacy/salt";
 
 /**
  * Integration-test database helpers. The app's DB client is pointed at
@@ -36,6 +37,8 @@ export async function ensureMigrated(): Promise<void> {
 
 /** Wipe every table and reset identity sequences between test cases. */
 export async function truncateAll(): Promise<void> {
+  // daily_salt is wiped below, so the in-memory copy of a salt must go too.
+  resetSaltCache();
   await getSql().unsafe(
     `TRUNCATE ${TABLES.map((t) => `"${t}"`).join(", ")} RESTART IDENTITY CASCADE`,
   );

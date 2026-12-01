@@ -133,10 +133,14 @@ export async function recomputeCustomEventDay(
  * the other rollups. Goals derive from the two existing raw streams, so there is
  * no new raw table and no new prune step. A goal with no matching events on the
  * day produces no row; the read path left-joins so it still surfaces with zero.
+ *
+ * `goalId` limits the recompute to one goal (used to backfill a goal when it is
+ * registered); without it every goal is recomputed.
  */
 export async function recomputeGoalDay(
   sql: Queryable,
   day: string,
+  goalId: number | null = null,
 ): Promise<void> {
   const dayStart = `${day}T00:00:00Z`;
   await sql`
@@ -149,6 +153,7 @@ export async function recomputeGoalDay(
       AND e.ts >= ${dayStart}::timestamptz
       AND e.ts < ${dayStart}::timestamptz + interval '1 day'
     WHERE g.kind = 'path'
+      AND (${goalId}::int IS NULL OR g.id = ${goalId}::int)
     GROUP BY g.id, g.site_id
     ON CONFLICT (goal_id, day)
       DO UPDATE SET completions = EXCLUDED.completions
@@ -163,6 +168,7 @@ export async function recomputeGoalDay(
       AND c.ts >= ${dayStart}::timestamptz
       AND c.ts < ${dayStart}::timestamptz + interval '1 day'
     WHERE g.kind = 'event'
+      AND (${goalId}::int IS NULL OR g.id = ${goalId}::int)
     GROUP BY g.id, g.site_id
     ON CONFLICT (goal_id, day)
       DO UPDATE SET completions = EXCLUDED.completions

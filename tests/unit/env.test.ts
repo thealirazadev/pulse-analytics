@@ -17,6 +17,7 @@ describe("getEnv", () => {
     resetEnvCache();
     for (const key of Object.keys(REQUIRED)) delete process.env[key];
     delete process.env.GEOIP_DB_PATH;
+    delete process.env.TRUSTED_PROXY_HOPS;
   });
 
   afterEach(() => {
@@ -45,4 +46,25 @@ describe("getEnv", () => {
     process.env.SESSION_SECRET = "   ";
     expect(() => getEnv()).toThrow(/SESSION_SECRET/);
   });
+
+  it("defaults TRUSTED_PROXY_HOPS to one proxy", () => {
+    Object.assign(process.env, REQUIRED);
+    expect(getEnv().TRUSTED_PROXY_HOPS).toBe(1);
+    resetEnvCache();
+    process.env.TRUSTED_PROXY_HOPS = " ";
+    expect(getEnv().TRUSTED_PROXY_HOPS).toBe(1);
+  });
+
+  it("reads a configured TRUSTED_PROXY_HOPS", () => {
+    Object.assign(process.env, REQUIRED, { TRUSTED_PROXY_HOPS: "2" });
+    expect(getEnv().TRUSTED_PROXY_HOPS).toBe(2);
+  });
+
+  it.each(["0", "-1", "1.5", "two", "11"])(
+    "rejects TRUSTED_PROXY_HOPS=%s",
+    (value) => {
+      Object.assign(process.env, REQUIRED, { TRUSTED_PROXY_HOPS: value });
+      expect(() => getEnv()).toThrow(/TRUSTED_PROXY_HOPS/);
+    },
+  );
 });

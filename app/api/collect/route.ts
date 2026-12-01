@@ -10,7 +10,9 @@ import { originMatchesDomain } from "@/lib/ingest/origin";
 import { allowRequest } from "@/lib/ingest/rateLimit";
 import { reduceReferrer } from "@/lib/ingest/referrer";
 import { MAX_BEACON_BYTES, validateBeacon } from "@/lib/ingest/validate";
+import { getEnv } from "@/lib/env";
 import { logger } from "@/lib/logger";
+import { resolveClientIp } from "@/lib/net/clientIp";
 import { getTodaySalt } from "@/lib/privacy/salt";
 import { computeVisitorHash } from "@/lib/privacy/visitorHash";
 
@@ -59,16 +61,6 @@ async function readBodyCapped(
   }
   // TextDecoder matches req.text(): UTF-8, replacement characters, BOM dropped.
   return new TextDecoder().decode(Buffer.concat(chunks));
-}
-
-/** Best-effort client IP from proxy headers; only used in-memory, never stored. */
-function extractClientIp(req: NextRequest): string {
-  const forwarded = req.headers.get("x-forwarded-for");
-  if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first) return first;
-  }
-  return req.headers.get("x-real-ip")?.trim() ?? "";
 }
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
@@ -144,7 +136,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
     // 6. Rate limit per client and per site. The IP is held in memory only
     // (the limiter keeps a keyed hash of it) and never stored or logged.
-    const ip = extractClientIp(req);
+    const ip = resolveClientIp(req.headers, getEnv().TRUSTED_PROXY_HOPS);
     if (!allowRequest(beacon.sid, ip)) {
       logger.info("ingest_rejected", {
         code: "rate_limited",

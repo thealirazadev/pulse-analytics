@@ -1,4 +1,5 @@
 import { createHmac, randomBytes } from "node:crypto";
+import { getIngestRateLimit, type IngestRateLimit } from "./rateLimitConfig";
 
 /**
  * In-memory token buckets for the ingest endpoint, at two levels:
@@ -6,8 +7,9 @@ import { createHmac, randomBytes } from "node:crypto";
  * - **Per client** (site + client IP): sustained 2 req/s, burst 20. A real
  *   visitor cannot keep navigating faster than that, so this is what stops a
  *   single flooding client.
- * - **Per site**: sustained 10 req/s, burst 50. The ceiling that protects the
- *   database however many clients a site has.
+ * - **Per site**: sustained 10 req/s, burst 50 by default, configurable
+ *   through the environment (see `rateLimitConfig.ts`). The ceiling that
+ *   protects the database however many clients a site has.
  *
  * A request must find a token in both buckets and is charged to both only when
  * it is allowed, so a client throttled by its own bucket never drains the
@@ -16,15 +18,12 @@ import { createHmac, randomBytes } from "node:crypto";
  *
  * Correct for this single-instance, self-hosted deployment; a restart resets
  * the buckets (harmless) and a multi-instance deployment would need a shared
- * store (out of scope). Constants live here, not in config.
+ * store (out of scope). The per-client limit is a constant; it bounds one
+ * visitor, which does not change with how busy the site is.
  */
 
-interface Limit {
-  refillPerSecond: number;
-  burst: number;
-}
+type Limit = IngestRateLimit;
 
-const SITE_LIMIT: Limit = { refillPerSecond: 10, burst: 50 };
 const CLIENT_LIMIT: Limit = { refillPerSecond: 2, burst: 20 };
 
 /**
@@ -119,12 +118,13 @@ export function allowRequest(
 ): boolean {
   sweepIdleClients(now);
 
+  const siteLimit = getIngestRateLimit();
   let site = siteBuckets.get(siteKey);
   if (!site) {
-    site = { tokens: SITE_LIMIT.burst, updatedAt: now };
+    site = { tokens: siteLimit.burst, updatedAt: now };
     siteBuckets.set(siteKey, site);
   }
-  refill(site, SITE_LIMIT, now);
+  refill(site, siteLimit, now);
 
   const client =
     clientIp === "" ? null : getClientBucket(clientKey(siteKey, clientIp), now);

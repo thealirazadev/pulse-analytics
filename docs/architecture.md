@@ -337,10 +337,13 @@ site-scoped reads, matching every other rollup table. Like custom events, comple
 occurrence counts only; a repeatable goal can be completed more than once by the same
 visitor, and there is no distinct-visitor figure (an `event` goal has no visitor hash at all).
 Recompute needs no new raw table and adds no prune step: goals derive entirely from the two
-existing raw streams, which are already pruned at 72 hours. A new goal is not backfilled: the
-job only recomputes the UTC days its pending hours touch, which in normal running is just the
-current day. A goal registered now therefore counts completions from the start of the current
-UTC day; earlier days keep no row for it even while their raw rows are still on hand.
+existing raw streams, which are already pruned at 72 hours. The job only recomputes the UTC
+days its pending hours touch, which in normal running is just the current day, so a new goal is
+backfilled when it is registered: in the same transaction as the insert, `POST /api/goals`
+recomputes that one goal for every UTC day the 72-hour raw window still holds in full, through
+today (`lib/goals/backfill.ts`). The day straddling the retention cutoff is skipped because part
+of its raw may already be pruned and a partial count would read as a complete one; older days
+keep no row for the goal. If the backfill fails the goal is not created.
 
 The dashboard's "Goals" panel reads `GET /api/stats/goals`, which lists each goal with its
 summed completions over the range and a conversion rate. The conversion rate is

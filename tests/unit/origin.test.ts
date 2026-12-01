@@ -27,4 +27,25 @@ describe("originMatchesDomain", () => {
     expect(originMatchesDomain(null, null, "example.com")).toBe(false);
     expect(originMatchesDomain("garbage", "garbage", "example.com")).toBe(false);
   });
+
+  it("accepts the www alias of the registered domain, either way round", () => {
+    expect(
+      originMatchesDomain("https://www.example.com", null, "example.com"),
+    ).toBe(true);
+    expect(
+      originMatchesDomain("https://example.com", null, "www.example.com"),
+    ).toBe(true);
+    expect(
+      originMatchesDomain(null, "https://www.example.com/a", "example.com"),
+    ).toBe(true);
+  });
+
+  it("still rejects other subdomains and suffix look-alikes", () => {
+    expect(
+      originMatchesDomain("https://blog.example.com", null, "example.com"),
+    ).toBe(false);
+    expect(
+      originMatchesDomain("https://www.example.com.evil.net", null, "example.com"),
+    ).toBe(false);
+  });
 });

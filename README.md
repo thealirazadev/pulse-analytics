@@ -78,6 +78,9 @@ Fill in `.env`:
 - `APP_URL` - the public base URL (`http://localhost:3000` in dev)
 - `GEOIP_DB_PATH` - optional absolute path to a MaxMind GeoLite2-Country.mmdb;
   leave empty to disable country resolution (countries show as "Unknown")
+- `TRUSTED_PROXY_HOPS` - optional, default `1`: how many reverse proxies in
+  front of the app append to `X-Forwarded-For`. The client IP is read that many
+  entries from the right, so a client-supplied prefix cannot pick its own IP
 
 Apply the database schema:
 
@@ -139,9 +142,11 @@ change. The conversion rate is `completions / visitors`, where `visitors` is the
 range's summed daily unique visitors (the same figure the summary tiles show).
 Because completions are total occurrences and visitors is unique-per-day summed,
 the rate is "completions per visitor" and can exceed 100% for a repeatable goal.
-Completions appear after the next rollup run. A new goal is not backfilled: the
-job only recomputes the days it is processing, which in normal running is the
-current UTC day, so a goal counts that day's earlier events but not older days.
+A new goal is backfilled when you register it: its completions are counted for
+every UTC day still fully inside the 72-hour raw window, through today, so they
+show straight away. The partly retained oldest day is skipped rather than shown
+with a partial count, and days before it stay empty because their raw events
+are already gone. After that the rollup job keeps the goal current.
 
 ### Scheduling the aggregation job
 
@@ -155,6 +160,22 @@ The dashboard is only as fresh as the last rollup run. Schedule a call every
 The job is idempotent and catch-up safe: it recomputes from the watermark to now,
 so missed runs self-heal. It also prunes raw events past 72 hours on days it has
 finished and destroys expired daily salts.
+
+### Ingest rate limit
+
+`POST /api/collect` allows each site 10 events per second sustained, with a burst
+of 50, and answers anything past that with `429` (the event is not stored). That
+suits a small or medium site; a busy one can hit it during ordinary traffic and
+quietly lose pageviews. Raise it in `.env`:
+
+- `INGEST_RATE_LIMIT_PER_SECOND` - sustained events per second per site
+  (default `10`)
+- `INGEST_RATE_LIMIT_BURST` - the most events a site can send at once after a
+  quiet spell (default: five seconds of the sustained rate)
+
+Both must be whole numbers; an invalid value fails the ingest request with a
+clear message in the server log rather than silently using the default. The
+limit is per process and in memory, so a restart resets it.
 
 ## Test
 

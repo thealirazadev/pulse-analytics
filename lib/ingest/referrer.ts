@@ -1,7 +1,9 @@
+import { hostMatchesDomain } from "./host";
+
 /**
  * Reduce a full referrer URL to just its external hostname. Returns null for
  * direct traffic, unparsable input, or a referrer from the site's own domain
- * (self-referrals are not external traffic).
+ * or its `www.` alias (self-referrals are not external traffic).
  */
 export function reduceReferrer(
   referrer: string | null,
@@ -15,6 +17,6 @@ export function reduceReferrer(
     return null;
   }
   if (!host) return null;
-  if (host === ownDomain.toLowerCase()) return null;
+  if (hostMatchesDomain(host, ownDomain)) return null;
   return host;
 }

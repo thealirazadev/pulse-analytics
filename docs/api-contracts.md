@@ -136,7 +136,12 @@ by their numeric `id` (admin-only; no public surface).
 - `kind` is `path` or `event`. `name` is non-empty, max 80 chars. `match` is validated by
   reusing the ingest validators: a normalized path for `path` goals (query/fragment stripped,
   must start with `/`), a custom-event name (`^[A-Za-z0-9._-]{1,64}$`) for `event` goals.
-- `201`: the goal object (same shape as above).
+- `201`: the goal object (same shape as above). Before responding, the goal is backfilled from
+  raw data still on hand: completions are recomputed for every UTC day the 72-hour raw window
+  covers in full, through today, so they show without waiting for the next rollup run. The day
+  only partly inside the window is skipped (it would read as a complete but low count). Insert
+  and backfill share a transaction; if the backfill fails the response is `500` and no goal is
+  stored.
 - `400` `invalid_payload`: bad `kind`, `name`, or `match`, or a missing `site`.
 - `404` `not_found`: unknown `site`.
 - `409` `conflict`: the site already has a goal for this (kind, target).
@@ -197,7 +202,7 @@ Buckets with no data are included with zeros so charts render continuous axes. `
             { "key": "/",        "pageviews": 2400, "visitors": 1800 } ] }
 ```
 
-Rows are ordered by pageviews desc. Sentinels are translated before the response: referrer `''` becomes `"(direct)"`, country `'ZZ'` becomes `"Unknown"`. `400` `invalid_range` for a bad dimension or limit.
+Rows are ordered by pageviews desc, ties broken by visitors desc and then by the raw key ascending, so the order and the top-`limit` cut are stable across requests. Sentinels are translated before the response: referrer `''` becomes `"(direct)"`, country `'ZZ'` becomes `"Unknown"`. `400` `invalid_range` for a bad dimension or limit.
 
 ### GET /api/stats/events?site=pk_x8f2ab31&range=30d&limit=10
 
@@ -212,7 +217,7 @@ Rows are ordered by pageviews desc. Sentinels are translated before the response
             { "name": "purchase", "count": 88 } ] }
 ```
 
-Top named custom events by summed `count` over the range, ordered by count desc. Reads `rollup_custom_event_daily` only (never a raw table). `400` `invalid_range` for a bad range or limit; `404` `not_found` for an unknown site.
+Top named custom events by summed `count` over the range, ordered by count desc with ties broken by name ascending. Reads `rollup_custom_event_daily` only (never a raw table). `400` `invalid_range` for a bad range or limit; `404` `not_found` for an unknown site.
 
 ### GET /api/stats/goals?site=pk_x8f2ab31&range=7d
 
@@ -245,11 +250,14 @@ a raw table). `400` `invalid_range` for a bad range; `404` `not_found` for an un
 - `200`:
 
 ```json
-{ "hoursProcessed": 2, "daysRecomputed": 1, "rawPruned": 1840,
-  "saltsDestroyed": 1, "finalizedThrough": "2026-07-18T08:00:00Z" }
+{ "hoursProcessed": 2, "daysRecomputed": 1, "daysFailed": 0,
+  "rawPruned": 1840, "saltsDestroyed": 1,
+  "finalizedThrough": "2026-07-18T08:00:00Z" }
 ```
 
 `rawPruned` is the total rows removed from both raw tables (`event_raw` and `custom_event_raw`), which share the 72-hour retention window. `daysRecomputed` covers the pageview, custom-event, and goal daily rollups together (they share each day's transaction). Goals add no new raw table and no new prune step.
+
+`daysRecomputed` counts days whose daily recompute committed; `daysFailed` counts days whose recompute failed and was rolled back. A failed day holds `finalizedThrough` at that day's start (never earlier than where the run began), so the next call re-covers the day and retries it, and its raw rows are kept until it succeeds.
 
 - `401` `unauthorized` - missing/wrong bearer token.
 - `409` `conflict` - a previous run is still in progress (advisory lock held); the caller just waits for the next tick.
