@@ -58,7 +58,7 @@ not done until they are green:
 
 ```bash
 npm run typecheck      # tsc --noEmit
-npm run lint           # eslint via next lint
+npm run lint           # eslint (flat config from eslint-config-next)
 npm run test           # vitest: unit, component, integration (needs Postgres)
 npm run build          # next build
 ```

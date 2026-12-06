@@ -108,12 +108,13 @@ hash, and the conversion rate is completions divided by summed daily visitors, s
 100% for a repeatable goal; the panel labels the denominator. Goals are addressed by numeric id
 because, unlike sites, they have no public surface.
 
-## 11. Hand-rolled auth with an Edge-safe gate
+## 11. Hand-rolled auth with a presence-only gate
 
 One admin with env-configured credentials uses `node:crypto` only: scrypt for the password hash
 (16-byte salt, timing-safe compare), and an HMAC-SHA-256 signed, stateless `pulse_session` cookie
-with a 7-day expiry, `HttpOnly`, `SameSite=Lax` and `Secure` in production. `middleware.ts` runs on
-the Edge runtime, which has no `node:crypto`, so it performs a presence-only cookie gate; every
+with a 7-day expiry, `HttpOnly`, `SameSite=Lax` and `Secure` in production. `proxy.ts` (written as
+Edge middleware before Next.js 16, where `node:crypto` was unavailable) performs a presence-only
+cookie gate; every
 guarded route handler and server component verifies signature and expiry, so a forged cookie passes
 the gate but fails at the data layer. Login is rate limited to 5 per minute and never reveals which
 field was wrong. The rollup route compares its bearer token with `timingSafeEqual`. scrypt uses

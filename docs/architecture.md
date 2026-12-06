@@ -23,7 +23,7 @@ Custom events share this path. The snippet also exposes `window.pulse('event', '
 
 ### Read path (dashboard)
 
-10. The admin logs in at `/login`; `POST /api/auth/login` verifies the env-configured credentials and sets a signed, HttpOnly session cookie. `middleware.ts` guards `/dashboard`, `/sites`, `/api/stats/*`, and `/api/sites*`.
+10. The admin logs in at `/login`; `POST /api/auth/login` verifies the env-configured credentials and sets a signed, HttpOnly session cookie. `proxy.ts` guards `/dashboard`, `/sites`, `/api/stats/*`, and `/api/sites*`.
 11. Dashboard pages are a server-rendered shell; the chart, tiles, breakdown panels, the custom-events panel, and the goals panel are client components that fetch `GET /api/stats/summary|timeseries|breakdown|events|goals` when the site or range picker changes. Those routes read only the rollup tables (and `goal` for goal definitions) via `lib/stats/queries.ts`. Goal definitions are managed separately through the session-guarded `/api/goals` CRUD API.
 
 ```
@@ -82,7 +82,7 @@ pulse-analytics/
       stats/breakdown/route.ts    Top-N per dimension
       stats/events/route.ts       Top-N custom events by count (rollup-only)
       stats/goals/route.ts        Goals with completions + conversion rate (rollup-only)
-  middleware.ts                   Session check for dashboard pages and APIs
+  proxy.ts                        Session check for dashboard pages and APIs
   components/
     layout/
       Header.tsx                  App name, nav, logout, theme toggle
@@ -157,7 +157,7 @@ A `docker-compose.yml` with a local Postgres 16 service is proposed for dev conv
 
 Major versions below; exact versions are pinned at install time and `package-lock.json` is committed (see `docs/rules.md`).
 
-- **Next.js 15 (App Router) + TypeScript 5** - matches the conventions of the other Next.js projects in this portfolio (`woo-headless`). One deployable holds the ingest route, job route, APIs, and dashboard; server components keep DB access and secrets server-side.
+- **Next.js 16 (App Router) + TypeScript 5** - matches the conventions of the other Next.js projects in this portfolio (`woo-headless`). One deployable holds the ingest route, job route, APIs, and dashboard; server components keep DB access and secrets server-side.
 - **PostgreSQL 16** - chosen over SQLite deliberately. Ingestion is write-heavy and concurrent: beacon bursts insert while the rollup job runs multi-statement read/recompute/upsert transactions over the same table. Postgres MVCC handles concurrent writers and the aggregation transaction without a global write lock; SQLite serializes writers (even in WAL mode) and would make the job and ingestion contend. Postgres also gives `timestamptz`, `date_trunc`, and robust `INSERT ... ON CONFLICT DO UPDATE` for the upsert-overwrite pattern. Trade-off: one more service to run; mitigated by the optional docker-compose file. SQLite would be simpler operationally but is the wrong shape for this write pattern.
 - **Drizzle ORM + drizzle-kit (0.4x / 0.3x)** - neither reference project has a database, so this is a fresh choice, made for one reason: the heart of this app is hand-written aggregation SQL (`GROUP BY` over time buckets, `COUNT(DISTINCT visitor_hash)`, `ON CONFLICT DO UPDATE`). Drizzle is SQL-first - the schema is plain TypeScript, migrations are generated SQL files reviewed like code, and raw SQL composes naturally. Prisma's engine layer and generated client add weight and distance from SQL for no benefit here. Proposed dependency, needs approval.
 - **postgres (postgres.js) driver 3.x** - the lightweight driver Drizzle recommends; a single connection pool in `lib/db/client.ts`. Proposed dependency, needs approval.

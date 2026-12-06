@@ -43,7 +43,7 @@ These are genuine captures of the running app reading a seeded demo database
 
 ## Stack
 
-- Next.js 15 (App Router) + TypeScript
+- Next.js 16 (App Router) + TypeScript
 - PostgreSQL 16 with Drizzle ORM (migrations via drizzle-kit) and the postgres.js driver
 - Tailwind CSS 3.4
 - uPlot for the time-series chart
@@ -269,8 +269,8 @@ credentials does not justify NextAuth or a session store. `node:crypto`
 supplies scrypt for the password hash, HMAC-SHA-256 for a stateless signed
 session cookie, SHA-256 for visitor hashes, and `randomBytes` for salts. The
 cookie _is_ the session - there is no server-side session table. One
-consequence worth naming: `middleware.ts` runs on the Edge runtime, which has
-no `node:crypto`, so it performs a presence-only cookie gate; authoritative
+consequence worth naming: `proxy.ts` performs a presence-only cookie
+gate; authoritative
 signature and expiry verification happens in every guarded route handler and
 server component, so a forged cookie passes the gate but fails at the data
 layer. Validation is likewise hand-rolled: the beacon payload has three short

@@ -14,36 +14,42 @@ export interface Resource<T> {
  * whenever the URL changes (site or range) or reload() is called.
  */
 export function useResource<T>(url: string): Resource<T> {
-  const [data, setData] = useState<T | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
   const [nonce, setNonce] = useState(0);
+  // The last settled request. Loading is derived: the current request has not
+  // settled yet. Data from the previous request stays visible meanwhile.
+  const [settled, setSettled] = useState<{
+    key: string | null;
+    data: T | null;
+    error: boolean;
+  }>({ key: null, data: null, error: false });
+  const key = `${nonce}:${url}`;
 
   const reload = useCallback(() => setNonce((n) => n + 1), []);
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setError(false);
     fetch(url, { cache: "no-store" })
       .then(async (res) => {
         if (!res.ok) throw new Error(`status ${res.status}`);
         return (await res.json()) as T;
       })
       .then((json) => {
-        if (!active) return;
-        setData(json);
-        setLoading(false);
+        if (active) setSettled({ key, data: json, error: false });
       })
       .catch(() => {
-        if (!active) return;
-        setError(true);
-        setLoading(false);
+        if (active)
+          setSettled((prev) => ({ key, data: prev.data, error: true }));
       });
     return () => {
       active = false;
     };
-  }, [url, nonce]);
+  }, [url, key]);
 
-  return { data, loading, error, reload };
+  const loading = settled.key !== key;
+  return {
+    data: settled.data,
+    loading,
+    error: !loading && settled.error,
+    reload,
+  };
 }

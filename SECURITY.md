@@ -29,7 +29,7 @@ days. If a fix is warranted, the advisory is published once the fix is on
 
 In scope:
 
-- authentication and session handling (`lib/auth/`, `middleware.ts`);
+- authentication and session handling (`lib/auth/`, `proxy.ts`);
 - the public ingest endpoint (`/api/collect`) - validation, origin checking,
   and rate limiting;
 - the rollup job endpoint (`/api/jobs/rollup`) and its bearer authorization;
