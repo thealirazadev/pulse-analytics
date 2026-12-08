@@ -71,4 +71,11 @@ describe("session cookie", () => {
   it("rejects a signed token whose subject is not the admin", () => {
     expect(verifySession(createSession("someone-else@example.com"))).toBeNull();
   });
+
+  it("gives every session its own id", () => {
+    const a = verifySession(createSession(process.env.ADMIN_EMAIL!));
+    const b = verifySession(createSession(process.env.ADMIN_EMAIL!));
+    expect(a?.sid).toBeTruthy();
+    expect(a?.sid).not.toBe(b?.sid);
+  });
 });

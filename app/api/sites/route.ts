@@ -36,7 +36,7 @@ function pgError(err: unknown): PgErrorFields {
 }
 
 export async function GET(req: NextRequest): Promise<NextResponse> {
-  if (!readRequestSession(req)) return apiError("unauthorized");
+  if (!(await readRequestSession(req))) return apiError("unauthorized");
   try {
     const rows = await getDb()
       .select()
@@ -52,7 +52,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
 }
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
-  if (!readRequestSession(req)) return apiError("unauthorized");
+  if (!(await readRequestSession(req))) return apiError("unauthorized");
 
   let body: unknown;
   try {

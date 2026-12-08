@@ -114,7 +114,10 @@ One admin with env-configured credentials uses `node:crypto` only: scrypt for th
 (16-byte salt, timing-safe compare), and an HMAC-SHA-256 signed, stateless `pulse_session` cookie
 with a 7-day expiry, `HttpOnly`, `SameSite=Lax` and `Secure` in production. The cookie's HMAC key
 is derived from `SESSION_SECRET` plus the current `ADMIN_EMAIL` and `ADMIN_PASSWORD_HASH`, so
-changing the admin password signs every existing session out without rotating the secret. `proxy.ts` (written as
+changing the admin password signs every existing session out without rotating the secret. Each
+cookie also carries a random session id; logout writes that id to `revoked_session`, so a copied
+cookie stops working at logout instead of at expiry. Checking it costs one primary-key lookup per
+guarded request, which the dashboard's own queries dwarf. `proxy.ts` (written as
 Edge middleware before Next.js 16, where `node:crypto` was unavailable) performs a presence-only
 cookie gate; every
 guarded route handler and server component verifies signature and expiry, so a forged cookie passes

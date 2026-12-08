@@ -65,13 +65,13 @@ Public, rate-limited (5 attempts/min per source; the limiter key is held in memo
 { "email": "admin@example.com", "password": "correct horse battery staple" }
 ```
 
-- `204` - credentials match `ADMIN_EMAIL` + `ADMIN_PASSWORD_HASH` (scrypt). Sets `pulse_session`: HttpOnly, SameSite=Lax, Path=/, Secure in production, HMAC-signed payload `{ sub, exp }`, 7-day expiry.
+- `204` - credentials match `ADMIN_EMAIL` + `ADMIN_PASSWORD_HASH` (scrypt). Sets `pulse_session`: HttpOnly, SameSite=Lax, Path=/, Secure in production, HMAC-signed payload `{ sub, sid, exp }`, 7-day expiry. The signing key is bound to the current admin email and password hash, so changing either signs every session out.
 - `401` `invalid_credentials` - either field wrong (response does not say which).
 - `429` `rate_limited`.
 
 ### POST /api/auth/logout
 
-Session cookie required. `204`; clears the cookie. (`401` if absent/invalid.)
+Session cookie required. `204`; ends the session server-side (its `sid` goes into `revoked_session`, so a copy of the cookie is refused from then on) and clears the cookie. `401` if absent, invalid or already ended; `500` if the session could not be recorded as ended (the cookie is still cleared).
 
 ---
 

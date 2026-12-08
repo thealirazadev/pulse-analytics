@@ -15,7 +15,7 @@ export async function GET(
   req: NextRequest,
   { params }: Params,
 ): Promise<NextResponse> {
-  if (!readRequestSession(req)) return apiError("unauthorized");
+  if (!(await readRequestSession(req))) return apiError("unauthorized");
   const { id } = await params;
   try {
     const rows = await getDb()
@@ -37,7 +37,7 @@ export async function DELETE(
   req: NextRequest,
   { params }: Params,
 ): Promise<NextResponse> {
-  if (!readRequestSession(req)) return apiError("unauthorized");
+  if (!(await readRequestSession(req))) return apiError("unauthorized");
   const { id } = await params;
   try {
     const deleted = await getDb()

@@ -64,7 +64,7 @@ async function resolveSiteId(publicId: string): Promise<number | null> {
 }
 
 export async function GET(req: NextRequest): Promise<NextResponse> {
-  if (!readRequestSession(req)) return apiError("unauthorized");
+  if (!(await readRequestSession(req))) return apiError("unauthorized");
 
   const publicId = req.nextUrl.searchParams.get("site");
   if (!publicId) return apiError("not_found");
@@ -87,7 +87,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
 }
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
-  if (!readRequestSession(req)) return apiError("unauthorized");
+  if (!(await readRequestSession(req))) return apiError("unauthorized");
 
   let body: unknown;
   try {

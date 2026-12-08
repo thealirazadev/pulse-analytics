@@ -54,6 +54,12 @@ version number and date will be added when the first release is cut.
 - `POST /api/collect` stops reading a body once it passes 1024 bytes. A chunked
   request has no Content-Length, and the whole body used to be buffered before
   the size check ran.
+- Changing `ADMIN_PASSWORD_HASH` or `ADMIN_EMAIL` now signs out every session
+  issued under the old credentials. They used to stay valid for up to seven
+  days unless `SESSION_SECRET` was rotated as well.
+- Logout ends the session on the server (migration `0004_revoked_session`), so
+  a copy of the cookie taken before logout is refused instead of working until
+  it expires.
 
 ### Documentation
 

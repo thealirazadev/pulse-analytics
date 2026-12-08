@@ -23,6 +23,7 @@ const TABLES = [
   "rollup_goal_daily",
   "goal",
   "rollup_watermark",
+  "revoked_session",
   "site",
 ];
 

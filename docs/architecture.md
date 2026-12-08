@@ -129,7 +129,7 @@ pulse-analytics/
       serialize.ts                Goal row -> API shape
     auth/
       password.ts                 scrypt hash/verify (node:crypto)
-      session.ts                  HMAC-signed cookie create/verify (node:crypto)
+      session.ts                  HMAC-signed cookie create/verify, logout revocation
       loginLimit.ts               In-memory login attempt limiter
     env.ts                        Validated env access (server-only vs public)
     logger.ts                     Structured JSON logger; forbids ip/ua fields
@@ -371,11 +371,22 @@ rollup_watermark (
 
 Job algorithm per run: recompute all hourly buckets in `(finalized_through, now]`; recompute daily tables for every UTC day those buckets touch; advance `finalized_through` to the end of the newest hour that has been over for >= 5 minutes (grace for in-flight inserts; events get server-side timestamps, so there are no genuinely late events beyond that). Then prune raw and destroy salts. Constants: retention 72 h, grace 5 min, max 78 buckets per invocation.
 
+### revoked_session
+
+```
+revoked_session (
+  sid        text PRIMARY KEY,       -- random id carried in the session cookie
+  expires_at timestamptz NOT NULL    -- the session's own expiry; pruned after it
+)
+```
+
+Logout records the session's id here; guarded handlers and server components reject a signed cookie whose id is listed, so a copied cookie stops working at logout. Rows past `expires_at` are deleted on the next logout.
+
 ## Where state lives
 
 - **Postgres** - everything durable: sites, salts (today's only), raw events (72 h), rollups, watermark.
 - **Server memory (per process)** - the ingest rate-limit buckets and login-attempt counters. Per-client ingest buckets are keyed by an HMAC of site and IP under a random per-process key, dropped once idle long enough to be full again, and capped at 50,000 (least recently used first). Accepted trade-off for a single-instance self-hosted app: a restart resets limiters (harmless), and multi-instance deployments would need a shared store (out of scope, noted here deliberately).
-- **Client (browser of the admin)** - the session cookie (signed, HttpOnly, no server-side session table; the cookie itself is the session) and the theme preference in `localStorage`. Dashboard panel state (selected site, range) lives in the URL (`/dashboard/[siteId]?range=7d`) so views are bookmarkable.
+- **Client (browser of the admin)** - the session cookie (signed, HttpOnly; the cookie carries the session, and the server only keeps the ids of sessions ended by logout in `revoked_session`) and the theme preference in `localStorage`. Dashboard panel state (selected site, range) lives in the URL (`/dashboard/[siteId]?range=7d`) so views are bookmarkable.
 - **Visitor browsers** - nothing. No cookie, no storage. This line is the product.
 
 ## External dependencies

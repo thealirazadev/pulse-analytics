@@ -14,7 +14,7 @@ export async function DELETE(
   req: NextRequest,
   { params }: Params,
 ): Promise<NextResponse> {
-  if (!readRequestSession(req)) return apiError("unauthorized");
+  if (!(await readRequestSession(req))) return apiError("unauthorized");
   const { id } = await params;
   const goalId = Number(id);
   if (!Number.isInteger(goalId) || goalId < 1) return apiError("not_found");

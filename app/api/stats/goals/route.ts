@@ -8,7 +8,7 @@ import { conversionRate, parseRange } from "@/lib/stats/ranges";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest): Promise<NextResponse> {
-  if (!readRequestSession(req)) return apiError("unauthorized");
+  if (!(await readRequestSession(req))) return apiError("unauthorized");
 
   const params = req.nextUrl.searchParams;
   const range = parseRange(params.get("range"));

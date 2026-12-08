@@ -249,6 +249,16 @@ export const rollupWatermark = pgTable(
   (table) => [check("watermark_single_row", sql`${table.id} = 1`)],
 );
 
+/**
+ * Sessions ended by logout. The cookie is otherwise self-contained, so a
+ * copied cookie would keep working until its expiry; listing its id here ends
+ * it server-side. Rows past `expires_at` are dead weight and are pruned.
+ */
+export const revokedSession = pgTable("revoked_session", {
+  sid: text("sid").primaryKey(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});
+
 export type Site = typeof site.$inferSelect;
 export type NewSite = typeof site.$inferInsert;
 export type EventRaw = typeof eventRaw.$inferSelect;
