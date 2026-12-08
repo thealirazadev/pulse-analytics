@@ -63,6 +63,10 @@ version number and date will be added when the first release is cut.
 - A beacon or goal path holding a control character (such as U+0000, which
   Postgres text cannot store) is rejected with `400 invalid_payload`. It used
   to reach the insert and fail with a `500`.
+- The test suite no longer runs against `DATABASE_URL` when
+  `TEST_DATABASE_URL` is unset. It truncates every table, so following the
+  README without that variable wiped the dev database; it now uses the
+  documented `pulse_test` default, which `.env.example` also sets.
 - On single-page sites the snippet sends `document.referrer` with the landing
   pageview only. Every in-app navigation used to repeat it, so the top
   referrers list credited all of a visitor's later pageviews to the site they

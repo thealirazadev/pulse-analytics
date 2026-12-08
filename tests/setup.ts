@@ -1,4 +1,5 @@
 import "@testing-library/jest-dom/vitest";
+import { testDatabaseUrl } from "./helpers/testDatabase";
 
 // Load local env vars for tests that need them. Missing file is fine; CI
 // provides env directly.
@@ -9,7 +10,6 @@ try {
 }
 
 // Integration tests must never touch the dev database. Point the app's DB
-// client at the disposable test database for the whole test process.
-if (process.env.TEST_DATABASE_URL) {
-  process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
-}
+// client at the disposable test database for the whole test process, falling
+// back to the default test database (never to DATABASE_URL) when unset.
+process.env.DATABASE_URL = testDatabaseUrl(process.env);

@@ -181,7 +181,9 @@ limit is per process and in memory, so a restart resets it.
 
 Unit, component, and integration tests run with Vitest. Integration tests need a
 reachable Postgres - create a disposable test database and point
-`TEST_DATABASE_URL` at it (default `postgres://localhost:5432/pulse_test`):
+`TEST_DATABASE_URL` at it (default `postgres://pulse:pulse@localhost:5432/pulse_test`,
+the database created below; the suite never falls back to `DATABASE_URL`, because it
+truncates every table):
 
 ```bash
 docker exec pulse-pg psql -U pulse -d pulse -c "CREATE DATABASE pulse_test;"
