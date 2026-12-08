@@ -8,6 +8,11 @@ import { SESSION_COOKIE, SESSION_MAX_AGE_SECONDS } from "./constants";
  * The session cookie is a self-contained, HMAC-signed token: base64url(payload)
  * "." hex(signature). No server-side store — the signature and the embedded
  * expiry are the whole session. Tampered or expired tokens verify to null.
+ *
+ * The signing key is derived from SESSION_SECRET together with the current
+ * ADMIN_EMAIL and ADMIN_PASSWORD_HASH, so changing the admin password (or
+ * email) invalidates every session issued under the old credentials without
+ * having to rotate SESSION_SECRET.
  */
 
 export interface SessionPayload {
@@ -15,8 +20,15 @@ export interface SessionPayload {
   exp: number; // epoch milliseconds
 }
 
+function signingKey(): Buffer {
+  const env = getEnv();
+  return createHmac("sha256", env.SESSION_SECRET)
+    .update(`pulse_session\0${env.ADMIN_EMAIL}\0${env.ADMIN_PASSWORD_HASH}`)
+    .digest();
+}
+
 function sign(body: string): string {
-  return createHmac("sha256", getEnv().SESSION_SECRET).update(body).digest("hex");
+  return createHmac("sha256", signingKey()).update(body).digest("hex");
 }
 
 function safeHexEqual(a: string, b: string): boolean {
@@ -28,10 +40,7 @@ function safeHexEqual(a: string, b: string): boolean {
   }
 }
 
-export function createSession(
-  sub: string,
-  now: number = Date.now(),
-): string {
+export function createSession(sub: string, now: number = Date.now()): string {
   const payload: SessionPayload = {
     sub,
     exp: now + SESSION_MAX_AGE_SECONDS * 1000,
@@ -62,6 +71,7 @@ export function verifySession(
     return null;
   }
   if (now >= payload.exp) return null;
+  if (payload.sub !== getEnv().ADMIN_EMAIL) return null;
   return payload;
 }
 
