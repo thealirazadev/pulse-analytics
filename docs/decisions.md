@@ -131,7 +131,9 @@ deliberate, documented trade-off rather than a silent bump.
 `public/p.js` has a 1536-byte budget enforced by `tests/unit/snippet.test.ts`. It is async with no
 dependencies, sends with `sendBeacon` and falls back to `fetch` with `keepalive`, tracks
 `pushState`, `replaceState` and `popstate`, sends only `location.pathname`, and does nothing under
-DNT or GPC. Because the script is async, `document.currentScript` can be null, so it falls back to
+DNT or GPC. Only the first pageview of a page load carries `document.referrer`: an in-app
+navigation came from the site itself, so it is reported like an internal link on a multi-page site
+(no external referrer) instead of being credited to the landing page's referrer again. Because the script is async, `document.currentScript` can be null, so it falls back to
 `querySelector("script[data-site]")` and derives the collect URL from its own `src`. The
 `pulse("event", name)` global is always defined, so calling it before the snippet is configured, or
 under DNT, is a safe no-op and never throws into the host page.

@@ -29,8 +29,9 @@
     function send() {
       var p = location.pathname;
       if (d.prerendering || p === last) return;
+      var r = !last && d.referrer;
       last = p;
-      beacon(JSON.stringify({ sid: sid, p: p, r: d.referrer || undefined }));
+      beacon(JSON.stringify({ sid: sid, p: p, r: r || undefined }));
     }
     w.pulse = function (t, e) {
       if (t === "event" && e) beacon(JSON.stringify({ sid: sid, n: "" + e }));

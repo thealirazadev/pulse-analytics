@@ -63,6 +63,11 @@ version number and date will be added when the first release is cut.
 - A beacon or goal path holding a control character (such as U+0000, which
   Postgres text cannot store) is rejected with `400 invalid_payload`. It used
   to reach the insert and fail with a `500`.
+- On single-page sites the snippet sends `document.referrer` with the landing
+  pageview only. Every in-app navigation used to repeat it, so the top
+  referrers list credited all of a visitor's later pageviews to the site they
+  arrived from, while the same visit on a multi-page site counts them under
+  "(direct)" (no external referrer).
 
 ### Documentation
 

@@ -105,6 +105,56 @@ describe("snippet behavior", () => {
     expect(lastBody().p).toBe("/pricing");
   });
 
+  it("sends the document referrer with the landing pageview only", () => {
+    Object.defineProperty(document, "referrer", {
+      value: "https://www.google.com/",
+      configurable: true,
+    });
+    try {
+      installScript();
+      run();
+      expect(JSON.parse(String(beacon.mock.calls[0]![1])).r).toBe(
+        "https://www.google.com/",
+      );
+      // In-app navigations came from the site itself, as in a multi-page
+      // site, so they must not be credited to the external referrer again.
+      history.pushState({}, "", "/pricing");
+      history.pushState({}, "", "/docs");
+      expect(beacon).toHaveBeenCalledTimes(3);
+      for (const call of beacon.mock.calls.slice(1)) {
+        expect(JSON.parse(String(call[1]))).not.toHaveProperty("r");
+      }
+    } finally {
+      Object.defineProperty(document, "referrer", {
+        value: "",
+        configurable: true,
+      });
+    }
+  });
+
+  it("keeps the referrer for a prerendered page until it is shown", () => {
+    Object.defineProperty(document, "referrer", {
+      value: "https://news.example/",
+      configurable: true,
+    });
+    try {
+      setPrerendering(true);
+      installScript();
+      const onShown = runCapturingPrerenderHandler();
+      setPrerendering(false);
+      onShown();
+      expect(beacon).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(String(beacon.mock.calls[0]![1])).r).toBe(
+        "https://news.example/",
+      );
+    } finally {
+      Object.defineProperty(document, "referrer", {
+        value: "",
+        configurable: true,
+      });
+    }
+  });
+
   it("does not re-send for the same path", () => {
     installScript();
     run();

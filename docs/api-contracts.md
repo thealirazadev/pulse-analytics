@@ -34,7 +34,7 @@ Request body:
 | --- | --- | --- |
 | `sid` | yes | Registered site public ID, `^pk_[a-z0-9]{8}$` |
 | `p` | yes | Path beginning with `/`, max 512 chars after server-side stripping of query string and fragment, no control characters |
-| `r` | no | Referrer URL; server keeps the hostname only, drops it if it equals the site's own domain, null if unparsable |
+| `r` | no | Referrer URL; server keeps the hostname only, drops it if it equals the site's own domain, null if unparsable. The snippet sends it with the landing pageview only, not with SPA navigations |
 
 **Custom event beacon.** A named custom event is the same endpoint with a different body - `{ "sid": "pk_x8f2ab31", "n": "signup" }`, where `n` replaces `p`/`r`. `n` must match `^[A-Za-z0-9._-]{1,64}$` (counts only, no properties). Every guard (origin, DNT/GPC drop, rate limit, bot drop) and every response in the table below is identical to a pageview; a bad `n` returns `400 invalid_payload`. The accepted row is written to `custom_event_raw` with no device, country, IP, or visitor hash - the IP is read only in memory, as the rate limiter's key, and is never stored for custom events. Emitted from the snippet with `pulse('event', 'signup')`.
 
