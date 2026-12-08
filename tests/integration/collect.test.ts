@@ -147,6 +147,18 @@ describe("POST /api/collect", () => {
     expect(await eventCount()).toBe(0);
   });
 
+  it("rejects a path with a NUL or other control character with 400", async () => {
+    await seedSite();
+    // Postgres text cannot hold U+0000, so this used to reach the insert and
+    // fail there with a 500. A browser's location.pathname never contains raw
+    // control characters (they are percent-encoded), so they are invalid input.
+    for (const p of ["/a\u0000b", "/a\nb", "/a\u007fb"]) {
+      const res = await POST(collectRequest({ sid: SID, p }));
+      expect(res.status).toBe(400);
+    }
+    expect(await eventCount()).toBe(0);
+  });
+
   it("rejects an oversized body with 413", async () => {
     await seedSite();
     const big = "/" + "a".repeat(2000);

@@ -5,6 +5,12 @@ export const MAX_PATH_LENGTH = 512;
 export const MAX_EVENT_NAME_LENGTH = 64;
 export const SID_PATTERN = /^pk_[a-z0-9]{8}$/;
 /**
+ * Control characters (C0, DEL, C1). A browser percent-encodes them in
+ * `location.pathname`, so a path holding one is hand-made; U+0000 in particular
+ * cannot be stored in a Postgres text column and would fail the insert.
+ */
+const CONTROL_CHAR_PATTERN = /\p{Cc}/u;
+/**
  * Custom-event name allowlist: letters, digits, dot, underscore, hyphen; 1-64
  * chars. Deliberately conservative — no spaces or punctuation — since names are
  * rendered on the dashboard and used as rollup primary-key values.
@@ -36,8 +42,8 @@ export type ValidationResult =
 
 /**
  * Strip the query string and fragment from a path and require it to start
- * with '/'. Returns null when the input is not a usable path. Enforced
- * server-side regardless of what the client sent.
+ * with '/' and hold no control characters. Returns null when the input is not
+ * a usable path. Enforced server-side regardless of what the client sent.
  */
 export function normalizePath(input: unknown): string | null {
   if (typeof input !== "string") return null;
@@ -48,6 +54,7 @@ export function normalizePath(input: unknown): string | null {
   if (query !== -1) path = path.slice(0, query);
   if (!path.startsWith("/")) return null;
   if (path.length > MAX_PATH_LENGTH) return null;
+  if (CONTROL_CHAR_PATTERN.test(path)) return null;
   return path;
 }
 

@@ -27,6 +27,19 @@ describe("normalizePath", () => {
     expect(normalizePath("/" + "a".repeat(512))).toBeNull();
   });
 
+  it("rejects paths containing control characters", () => {
+    expect(normalizePath("/a\u0000b")).toBeNull();
+    expect(normalizePath("/a\tb")).toBeNull();
+    expect(normalizePath("/a\u007f")).toBeNull();
+    expect(normalizePath("/a\u0085b")).toBeNull();
+    // Stripped parts are not inspected: only the stored path matters.
+    expect(normalizePath("/ok?q=\u0000")).toBe("/ok");
+  });
+
+  it("keeps non-ASCII paths", () => {
+    expect(normalizePath("/caf\u00e9")).toBe("/caf\u00e9");
+  });
+
   it("accepts a 512-char path", () => {
     const p = "/" + "a".repeat(511);
     expect(p.length).toBe(512);

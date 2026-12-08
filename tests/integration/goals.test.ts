@@ -108,6 +108,17 @@ describe("goals CRUD api", () => {
     );
     expect(badMatch.status).toBe(400);
 
+    // A NUL in the target used to reach the insert and fail there with a 500.
+    const nulMatch = await createGoal(
+      authed("/api/goals", "POST", {
+        site: SID,
+        kind: "path",
+        name: "X",
+        match: "/thanks\u0000",
+      }),
+    );
+    expect(nulMatch.status).toBe(400);
+
     const unknownSite = await createGoal(
       authed("/api/goals", "POST", {
         site: "pk_zzzzzzzz",

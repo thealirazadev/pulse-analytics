@@ -60,6 +60,9 @@ version number and date will be added when the first release is cut.
 - Logout ends the session on the server (migration `0004_revoked_session`), so
   a copy of the cookie taken before logout is refused instead of working until
   it expires.
+- A beacon or goal path holding a control character (such as U+0000, which
+  Postgres text cannot store) is rejected with `400 invalid_payload`. It used
+  to reach the insert and fail with a `500`.
 
 ### Documentation
 
