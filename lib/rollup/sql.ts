@@ -43,6 +43,12 @@ export async function recomputeHour(
  * Daily `visitors` is the exact COUNT(DISTINCT visitor_hash) across the day —
  * never a sum of hourly figures. NULL dimensions map to their sentinels
  * ('' = direct referrer, 'ZZ' = unknown country).
+ *
+ * One statement reads the day's raw events once: GROUPING SETS computes the
+ * totals and all four breakdowns from that single read, and one data-modifying
+ * CTE per rollup table upserts its share. `GROUPING(...)` tells the sets apart
+ * (a bit is 1 when that column is rolled up), so a NULL produced by the
+ * rollup never mixes with a real value.
  */
 export async function recomputeDay(sql: Queryable, day: string): Promise<void> {
   // Bound the day as an explicit UTC instant. `${day}::date` compared against a
@@ -51,53 +57,51 @@ export async function recomputeDay(sql: Queryable, day: string): Promise<void> {
   // is unambiguous. The stored `day` column value is a plain date literal.
   const dayStart = `${day}T00:00:00Z`;
   await sql`
-    INSERT INTO rollup_daily (site_id, day, pageviews, visitors)
-    SELECT site_id, ${day}::date, count(*)::int, count(DISTINCT visitor_hash)::int
-    FROM event_raw
-    WHERE ts >= ${dayStart}::timestamptz AND ts < ${dayStart}::timestamptz + interval '1 day'
-    GROUP BY site_id
-    ON CONFLICT (site_id, day)
-      DO UPDATE SET pageviews = EXCLUDED.pageviews, visitors = EXCLUDED.visitors
-  `;
-
-  await sql`
-    INSERT INTO rollup_page_daily (site_id, day, path, pageviews, visitors)
-    SELECT site_id, ${day}::date, path, count(*)::int, count(DISTINCT visitor_hash)::int
-    FROM event_raw
-    WHERE ts >= ${dayStart}::timestamptz AND ts < ${dayStart}::timestamptz + interval '1 day'
-    GROUP BY site_id, path
-    ON CONFLICT (site_id, day, path)
-      DO UPDATE SET pageviews = EXCLUDED.pageviews, visitors = EXCLUDED.visitors
-  `;
-
-  await sql`
-    INSERT INTO rollup_referrer_daily (site_id, day, referrer_host, pageviews, visitors)
-    SELECT site_id, ${day}::date, coalesce(referrer_host, ''),
-           count(*)::int, count(DISTINCT visitor_hash)::int
-    FROM event_raw
-    WHERE ts >= ${dayStart}::timestamptz AND ts < ${dayStart}::timestamptz + interval '1 day'
-    GROUP BY site_id, coalesce(referrer_host, '')
-    ON CONFLICT (site_id, day, referrer_host)
-      DO UPDATE SET pageviews = EXCLUDED.pageviews, visitors = EXCLUDED.visitors
-  `;
-
-  await sql`
-    INSERT INTO rollup_country_daily (site_id, day, country, pageviews, visitors)
-    SELECT site_id, ${day}::date, coalesce(country, 'ZZ'),
-           count(*)::int, count(DISTINCT visitor_hash)::int
-    FROM event_raw
-    WHERE ts >= ${dayStart}::timestamptz AND ts < ${dayStart}::timestamptz + interval '1 day'
-    GROUP BY site_id, coalesce(country, 'ZZ')
-    ON CONFLICT (site_id, day, country)
-      DO UPDATE SET pageviews = EXCLUDED.pageviews, visitors = EXCLUDED.visitors
-  `;
-
-  await sql`
+    WITH agg AS MATERIALIZED (
+      SELECT site_id, path, referrer_host, country, device,
+             GROUPING(path, referrer_host, country, device) AS dims,
+             count(*)::int AS pageviews,
+             count(DISTINCT visitor_hash)::int AS visitors
+      FROM (
+        SELECT site_id, path, coalesce(referrer_host, '') AS referrer_host,
+               coalesce(country, 'ZZ') AS country, device, visitor_hash
+        FROM event_raw
+        WHERE ts >= ${dayStart}::timestamptz AND ts < ${dayStart}::timestamptz + interval '1 day'
+      ) e
+      GROUP BY GROUPING SETS (
+        (site_id),
+        (site_id, path),
+        (site_id, referrer_host),
+        (site_id, country),
+        (site_id, device)
+      )
+    ),
+    daily AS (
+      INSERT INTO rollup_daily (site_id, day, pageviews, visitors)
+      SELECT site_id, ${day}::date, pageviews, visitors FROM agg WHERE dims = 15
+      ON CONFLICT (site_id, day)
+        DO UPDATE SET pageviews = EXCLUDED.pageviews, visitors = EXCLUDED.visitors
+    ),
+    page AS (
+      INSERT INTO rollup_page_daily (site_id, day, path, pageviews, visitors)
+      SELECT site_id, ${day}::date, path, pageviews, visitors FROM agg WHERE dims = 7
+      ON CONFLICT (site_id, day, path)
+        DO UPDATE SET pageviews = EXCLUDED.pageviews, visitors = EXCLUDED.visitors
+    ),
+    referrer AS (
+      INSERT INTO rollup_referrer_daily (site_id, day, referrer_host, pageviews, visitors)
+      SELECT site_id, ${day}::date, referrer_host, pageviews, visitors FROM agg WHERE dims = 11
+      ON CONFLICT (site_id, day, referrer_host)
+        DO UPDATE SET pageviews = EXCLUDED.pageviews, visitors = EXCLUDED.visitors
+    ),
+    country AS (
+      INSERT INTO rollup_country_daily (site_id, day, country, pageviews, visitors)
+      SELECT site_id, ${day}::date, country, pageviews, visitors FROM agg WHERE dims = 13
+      ON CONFLICT (site_id, day, country)
+        DO UPDATE SET pageviews = EXCLUDED.pageviews, visitors = EXCLUDED.visitors
+    )
     INSERT INTO rollup_device_daily (site_id, day, device, pageviews, visitors)
-    SELECT site_id, ${day}::date, device, count(*)::int, count(DISTINCT visitor_hash)::int
-    FROM event_raw
-    WHERE ts >= ${dayStart}::timestamptz AND ts < ${dayStart}::timestamptz + interval '1 day'
-    GROUP BY site_id, device
+    SELECT site_id, ${day}::date, device, pageviews, visitors FROM agg WHERE dims = 14
     ON CONFLICT (site_id, day, device)
       DO UPDATE SET pageviews = EXCLUDED.pageviews, visitors = EXCLUDED.visitors
   `;

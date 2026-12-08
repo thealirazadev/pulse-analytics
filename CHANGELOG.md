@@ -76,6 +76,14 @@ version number and date will be added when the first release is cut.
   arrived from, while the same visit on a multi-page site counts them under
   "(direct)" (no external referrer).
 
+### Changed
+
+- The rollup job's daily recompute reads a day's raw pageviews once instead of
+  five times: one statement with `GROUPING SETS` writes the totals and the
+  page, referrer, country and device breakdowns. The rows written are the same
+  (a test compares it with the old five queries on fixtures); on 400k raw rows
+  a day's recompute went from about 9 s to about 5 s on a local Postgres 16.
+
 ### Documentation
 
 - README with setup, run, and test instructions, design-decision rationale, and
