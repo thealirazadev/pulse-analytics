@@ -1,6 +1,7 @@
 import { asc, eq } from "drizzle-orm";
 import { NextResponse, type NextRequest } from "next/server";
 import { readRequestSession } from "@/lib/auth/session";
+import { rejectCrossOrigin } from "@/lib/auth/sameOrigin";
 import { getDb, getSql } from "@/lib/db/client";
 import { goal, site, type Goal } from "@/lib/db/schema";
 import { apiError } from "@/lib/errors";
@@ -87,6 +88,8 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
 }
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
+  const crossOrigin = rejectCrossOrigin(req);
+  if (crossOrigin) return crossOrigin;
   if (!(await readRequestSession(req))) return apiError("unauthorized");
 
   let body: unknown;

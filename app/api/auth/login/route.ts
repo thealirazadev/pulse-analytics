@@ -4,6 +4,7 @@ import { SESSION_COOKIE, SESSION_MAX_AGE_SECONDS } from "@/lib/auth/constants";
 import { allowLogin } from "@/lib/auth/loginLimit";
 import { verifyPassword } from "@/lib/auth/password";
 import { createSession } from "@/lib/auth/session";
+import { rejectCrossOrigin } from "@/lib/auth/sameOrigin";
 import { getEnv, isProductionUrl } from "@/lib/env";
 import { apiError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
@@ -23,6 +24,8 @@ function safeStringEqual(a: string, b: string): boolean {
 }
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
+  const crossOrigin = rejectCrossOrigin(req);
+  if (crossOrigin) return crossOrigin;
   if (!allowLogin(sourceKey(req))) {
     return apiError("rate_limited");
   }

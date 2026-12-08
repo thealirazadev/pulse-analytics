@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE } from "@/lib/auth/constants";
 import { readRequestSession, revokeSession } from "@/lib/auth/session";
+import { rejectCrossOrigin } from "@/lib/auth/sameOrigin";
 import { isProductionUrl } from "@/lib/env";
 import { apiError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
@@ -8,6 +9,8 @@ import { logger } from "@/lib/logger";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
+  const crossOrigin = rejectCrossOrigin(req);
+  if (crossOrigin) return crossOrigin;
   const session = await readRequestSession(req);
   if (!session) {
     return apiError("unauthorized");

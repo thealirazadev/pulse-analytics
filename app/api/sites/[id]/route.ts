@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { NextResponse, type NextRequest } from "next/server";
 import { readRequestSession } from "@/lib/auth/session";
+import { rejectCrossOrigin } from "@/lib/auth/sameOrigin";
 import { getDb } from "@/lib/db/client";
 import { site } from "@/lib/db/schema";
 import { apiError } from "@/lib/errors";
@@ -38,6 +39,8 @@ export async function DELETE(
   req: NextRequest,
   { params }: Params,
 ): Promise<NextResponse> {
+  const crossOrigin = rejectCrossOrigin(req);
+  if (crossOrigin) return crossOrigin;
   if (!(await readRequestSession(req))) return apiError("unauthorized");
   const { id } = await params;
   try {

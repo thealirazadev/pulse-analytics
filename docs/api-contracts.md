@@ -4,6 +4,8 @@ This contract is agreed before any frontend or backend code is written. All rout
 
 - **Origin-checked, public** - `/api/collect`. No cookie, no token; validated against the registered site's domain.
 - **Session cookie** - everything the dashboard uses (`/api/auth/logout`, `/api/sites*`, `/api/stats/*`). Signed HttpOnly cookie `pulse_session`; unauthenticated requests get `401`.
+
+Writes (`POST`/`DELETE` on `/api/auth/login`, `/api/auth/logout`, `/api/sites*`, `/api/goals*`) are also origin-checked against cross-site request forgery: a request whose `Origin` is neither `APP_URL`'s origin nor the request's own `Host` (or, without `Origin`, whose `Sec-Fetch-Site` is `same-site` or `cross-site`) gets `403` `origin_mismatch` before anything else runs. Requests that send neither header (curl, scripts) are not browsers and are let through to the normal session check.
 - **Bearer secret** - `/api/jobs/rollup` requires `Authorization: Bearer $CRON_SECRET`.
 
 ## Error response format (used everywhere)

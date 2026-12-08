@@ -123,7 +123,10 @@ guarded request, which the dashboard's own queries dwarf. `proxy.ts` (written as
 Edge middleware before Next.js 16, where `node:crypto` was unavailable) performs a presence-only
 cookie gate; every
 guarded route handler and server component verifies signature and expiry, so a forged cookie passes
-the gate but fails at the data layer. Login is rate limited to 5 per minute and never reveals which
+the gate but fails at the data layer. Every write (login, logout, site and goal create/delete)
+also checks `Origin` against `APP_URL` or the request's own `Host`, falling back to
+`Sec-Fetch-Site`, because `SameSite=Lax` still sends the cookie on a POST from a sibling
+subdomain; requests with neither header are not browsers and are left to the session check. Login is rate limited to 5 per minute and never reveals which
 field was wrong. The rollup route compares its bearer token with `timingSafeEqual`. scrypt uses
 Node's default cost; raising it would invalidate every existing `ADMIN_PASSWORD_HASH`, so it is a
 deliberate, documented trade-off rather than a silent bump.

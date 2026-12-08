@@ -74,7 +74,11 @@ pulse-analytics expects the operator to:
 - keep `SESSION_SECRET`, `CRON_SECRET`, and `ADMIN_PASSWORD_HASH` secret, and
   generate them with a CSPRNG (`openssl rand -hex 32`);
 - serve the app over HTTPS in production, so `APP_URL` is `https://` and the
-  session cookie is issued with `Secure`;
+  session cookie is issued with `Secure`. `APP_URL` must be the address the
+  dashboard is opened at: login and every dashboard write from a browser whose
+  `Origin` is neither that origin nor the request's own `Host` is refused with
+  `403`, which blocks forged requests from other sites, sibling subdomains
+  included (the cookie's `SameSite=Lax` alone does not stop those);
 - run behind a reverse proxy that appends the peer address to
   `X-Forwarded-For` (nginx `$proxy_add_x_forwarded_for`, Caddy, most load
   balancers), and set `TRUSTED_PROXY_HOPS` to the number of such proxies in

@@ -75,7 +75,9 @@ Fill in `.env`:
 - `ADMIN_EMAIL` - your login email
 - `ADMIN_PASSWORD_HASH` - `npm run hash-password -- 'your-password'`
 - `CRON_SECRET` - `openssl rand -hex 24`
-- `APP_URL` - the public base URL (`http://localhost:3000` in dev)
+- `APP_URL` - the public base URL (`http://localhost:3000` in dev). Dashboard
+  writes from a browser must come from this origin (or from the `Host` the app
+  receives), so set it to the address you open the dashboard at
 - `GEOIP_DB_PATH` - optional absolute path to a MaxMind GeoLite2-Country.mmdb;
   leave empty to disable country resolution (countries show as "Unknown")
 - `TRUSTED_PROXY_HOPS` - optional, default `1`: how many reverse proxies in

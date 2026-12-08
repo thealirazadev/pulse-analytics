@@ -75,20 +75,28 @@ version number and date will be added when the first release is cut.
   referrers list credited all of a visitor's later pageviews to the site they
   arrived from, while the same visit on a multi-page site counts them under
   "(direct)" (no external referrer).
+- Login, logout and the site and goal write APIs refuse cross-origin browser
+  requests with `403 origin_mismatch`. The session cookie is `SameSite=Lax`,
+  which still sends it on a POST from a sibling subdomain, so a page on another
+  subdomain of the same site could create or delete sites and goals as the
+  signed-in admin. A request is accepted when its `Origin` matches `APP_URL` or
+  the request's own `Host`; requests with no `Origin` and no `Sec-Fetch-Site`
+  (curl, scripts) work as before. If a reverse proxy rewrites `Host`, make sure
+  `APP_URL` is the address the dashboard is opened at.
 
 ### Changed
 
+- The rollup job's daily recompute reads a day's raw pageviews once instead of
+  five times: one statement with `GROUPING SETS` writes the totals and the
+  page, referrer, country and device breakdowns. The rows written are the same
+  (a test compares it with the old five queries on fixtures); on 400k raw rows
+  a day's recompute went from about 9 s to about 5 s on a local Postgres 16.
 - `POST /api/collect` caches site lookups in memory for 10 seconds (at most
   10,000 ids, unknown ids included), so a flood of beacons is not a database
   query per request before the rate limit can refuse it. Creating or deleting a
   site through the API updates the cache at once; with several app processes,
   the others pick a change up within 10 seconds, and a beacon for a site
   deleted in that window gets `403 unknown_site`.
-- The rollup job's daily recompute reads a day's raw pageviews once instead of
-  five times: one statement with `GROUPING SETS` writes the totals and the
-  page, referrer, country and device breakdowns. The rows written are the same
-  (a test compares it with the old five queries on fixtures); on 400k raw rows
-  a day's recompute went from about 9 s to about 5 s on a local Postgres 16.
 
 ### Documentation
 
