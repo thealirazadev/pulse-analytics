@@ -4,6 +4,7 @@ import { readRequestSession } from "@/lib/auth/session";
 import { getDb } from "@/lib/db/client";
 import { site } from "@/lib/db/schema";
 import { apiError } from "@/lib/errors";
+import { invalidateSite } from "@/lib/ingest/siteCache";
 import { logger } from "@/lib/logger";
 import { serializeSite } from "@/lib/sites/serialize";
 
@@ -44,6 +45,8 @@ export async function DELETE(
       .delete(site)
       .where(eq(site.publicId, id))
       .returning({ id: site.id });
+    // Stop accepting its beacons now rather than when the cache entry expires.
+    invalidateSite(id);
     if (deleted.length === 0) return apiError("not_found");
     logger.info("site_deleted", { siteId: deleted[0]!.id });
     return new NextResponse(null, { status: 204 });

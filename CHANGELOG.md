@@ -78,6 +78,12 @@ version number and date will be added when the first release is cut.
 
 ### Changed
 
+- `POST /api/collect` caches site lookups in memory for 10 seconds (at most
+  10,000 ids, unknown ids included), so a flood of beacons is not a database
+  query per request before the rate limit can refuse it. Creating or deleting a
+  site through the API updates the cache at once; with several app processes,
+  the others pick a change up within 10 seconds, and a beacon for a site
+  deleted in that window gets `403 unknown_site`.
 - The rollup job's daily recompute reads a day's raw pageviews once instead of
   five times: one statement with `GROUPING SETS` writes the totals and the
   page, referrer, country and device breakdowns. The rows written are the same

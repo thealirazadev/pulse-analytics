@@ -8,7 +8,7 @@ The system is three decoupled paths. The write path is dumb and cheap, the read 
 
 1. The tracked site loads `public/p.js` (the snippet) with a `data-site` attribute carrying the site's public ID.
 2. On page load and on SPA route changes, the snippet sends `POST /api/collect` via `navigator.sendBeacon` (fallback `fetch` with `keepalive`). The body is JSON in a `text/plain` request so the browser sends it without a CORS preflight. If DNT or GPC is enabled, the snippet sends nothing.
-3. The route handler, in order: rejects bodies over 1 KB (`413`); parses and validates the payload (`400`); resolves the site by public ID and checks the request `Origin`/`Referer` host against the registered domain (`403`); drops requests with `DNT: 1`/`Sec-GPC: 1` headers (`202`, nothing stored); drops bot user agents (`202`, nothing stored), before the rate limit so crawler traffic cannot use up a site's budget; applies the per-client and per-site rate limits (`429`); classifies the UA into a device class.
+3. The route handler, in order: rejects bodies over 1 KB (`413`); parses and validates the payload (`400`); resolves the site by public ID (from a bounded in-memory cache held for 10 seconds, so a flood is not one database query per request; this process forgets a site as soon as it is created or deleted through the API, other processes within the 10 seconds) and checks the request `Origin`/`Referer` host against the registered domain (`403`); drops requests with `DNT: 1`/`Sec-GPC: 1` headers (`202`, nothing stored); drops bot user agents (`202`, nothing stored), before the rate limit so crawler traffic cannot use up a site's budget; applies the per-client and per-site rate limits (`429`); classifies the UA into a device class.
 4. It then reads the client IP from the connection/forwarded header, looks up the country in a local GeoIP database, computes `visitor_hash = sha256(daily_salt || site_id || ip || ua)` using today's UTC salt, and lets the IP go out of scope. The IP is never stored and never logged.
 5. One row is inserted into `event_raw` (ts, path, referrer host, country, device, visitor hash). Response `202`, no body, no `Set-Cookie`.
 
@@ -111,6 +111,7 @@ pulse-analytics/
     ingest/
       validate.ts                 Payload shape/limits, path normalization (strip query/fragment)
       origin.ts                   Origin/Referer host vs registered domain
+      siteCache.ts                Short-lived, bounded cache of site lookups by public id
       rateLimit.ts                In-memory token buckets per client and per site
       device.ts                   UA -> desktop|mobile|tablet|unknown; bot detection
       geo.ts                      Optional local mmdb lookup; null country when absent

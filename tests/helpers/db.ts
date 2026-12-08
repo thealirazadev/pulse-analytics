@@ -1,6 +1,7 @@
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { sql } from "drizzle-orm";
 import { getDb, getSql } from "@/lib/db/client";
+import { resetSiteCache } from "@/lib/ingest/siteCache";
 import { resetSaltCache } from "@/lib/privacy/salt";
 
 /**
@@ -40,6 +41,7 @@ export async function ensureMigrated(): Promise<void> {
 export async function truncateAll(): Promise<void> {
   // daily_salt is wiped below, so the in-memory copy of a salt must go too.
   resetSaltCache();
+  resetSiteCache();
   await getSql().unsafe(
     `TRUNCATE ${TABLES.map((t) => `"${t}"`).join(", ")} RESTART IDENTITY CASCADE`,
   );

@@ -10,10 +10,14 @@ import {
   vi,
 } from "vitest";
 import { POST } from "@/app/api/collect/route";
+import { DELETE as deleteSite } from "@/app/api/sites/[id]/route";
+import { SESSION_COOKIE } from "@/lib/auth/constants";
+import { createSession } from "@/lib/auth/session";
 import { getDb } from "@/lib/db/client";
 import { eventRaw, site } from "@/lib/db/schema";
 import { resetRateLimits } from "@/lib/ingest/rateLimit";
-import { closeDb, ensureMigrated, truncateAll } from "../helpers/db";
+import { SITE_CACHE_TTL_MS } from "@/lib/ingest/siteCache";
+import { closeDb, ensureMigrated, sql, truncateAll } from "../helpers/db";
 
 const DOMAIN = "example.com";
 const SID = "pk_test0001";
@@ -309,5 +313,65 @@ describe("POST /api/collect", () => {
     expect(rows).toHaveLength(1);
     // Internal navigation between the apex and www is not external traffic.
     expect(rows[0]!.referrerHost).toBeNull();
+  });
+
+  it("reads the site row once per TTL, not once per beacon", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-05-15T12:00:00Z"));
+      await seedSite();
+      expect((await POST(collectRequest({ sid: SID, p: "/" }))).status).toBe(202);
+
+      // Another process moves the site to a new domain. Until the cached row
+      // expires this process keeps the old one, which shows it did not query.
+      await getDb().execute(sql`UPDATE site SET domain = 'moved.example'`);
+      vi.setSystemTime(Date.now() + SITE_CACHE_TTL_MS - 1);
+      expect((await POST(collectRequest({ sid: SID, p: "/a" }))).status).toBe(202);
+
+      vi.setSystemTime(Date.now() + 1);
+      const res = await POST(collectRequest({ sid: SID, p: "/b" }));
+      expect(res.status).toBe(403);
+      await expect(res.json()).resolves.toMatchObject({
+        error: { code: "origin_mismatch" },
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("refuses beacons as soon as the site is deleted through the api", async () => {
+    await seedSite();
+    expect((await POST(collectRequest({ sid: SID, p: "/" }))).status).toBe(202);
+
+    const del = await deleteSite(
+      new NextRequest(`http://localhost:3000/api/sites/${SID}`, {
+        method: "DELETE",
+        headers: {
+          cookie: `${SESSION_COOKIE}=${createSession("admin@example.com")}`,
+        },
+      }),
+      { params: Promise.resolve({ id: SID }) },
+    );
+    expect(del.status).toBe(204);
+
+    const res = await POST(collectRequest({ sid: SID, p: "/" }));
+    expect(res.status).toBe(403);
+    await expect(res.json()).resolves.toMatchObject({
+      error: { code: "unknown_site" },
+    });
+  });
+
+  it("answers 403, not 500, for a cached site another process deleted", async () => {
+    await seedSite();
+    expect((await POST(collectRequest({ sid: SID, p: "/" }))).status).toBe(202);
+    await getDb().execute(sql`DELETE FROM site`);
+
+    for (const body of [{ sid: SID, p: "/" }, { sid: SID, n: "signup" }]) {
+      const res = await POST(collectRequest(body));
+      expect(res.status).toBe(403);
+      await expect(res.json()).resolves.toMatchObject({
+        error: { code: "unknown_site" },
+      });
+    }
   });
 });

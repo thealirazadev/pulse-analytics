@@ -4,6 +4,7 @@ import { readRequestSession } from "@/lib/auth/session";
 import { getDb } from "@/lib/db/client";
 import { site } from "@/lib/db/schema";
 import { apiError } from "@/lib/errors";
+import { invalidateSite } from "@/lib/ingest/siteCache";
 import { logger } from "@/lib/logger";
 import { serializeSite } from "@/lib/sites/serialize";
 import {
@@ -73,6 +74,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         .insert(site)
         .values({ publicId: generatePublicId(), domain, name })
         .returning();
+      // Drop any cached "unknown site" answer for this id.
+      invalidateSite(rows[0]!.publicId);
       logger.info("site_created", { siteId: rows[0]!.id });
       return NextResponse.json(serializeSite(rows[0]!), { status: 201 });
     } catch (err) {

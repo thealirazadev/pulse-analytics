@@ -8,6 +8,12 @@ import { classifyDevice, isBot } from "@/lib/ingest/device";
 import { lookupCountry } from "@/lib/ingest/geo";
 import { originMatchesDomain } from "@/lib/ingest/origin";
 import { allowRequest } from "@/lib/ingest/rateLimit";
+import {
+  invalidateSite,
+  lookupSite,
+  markSiteVerified,
+  type CachedSite,
+} from "@/lib/ingest/siteCache";
 import { reduceReferrer } from "@/lib/ingest/referrer";
 import { MAX_BEACON_BYTES, validateBeacon } from "@/lib/ingest/validate";
 import { getEnv } from "@/lib/env";
@@ -23,17 +29,46 @@ function accepted(): NextResponse {
   return new NextResponse(null, { status: 202 });
 }
 
+/** Read the fields ingest needs for one site; null when no such site. */
+async function loadSite(publicId: string): Promise<CachedSite | null> {
+  const found = await getDb()
+    .select({
+      id: site.id,
+      domain: site.domain,
+      verifiedAt: site.verifiedAt,
+    })
+    .from(site)
+    .where(eq(site.publicId, publicId))
+    .limit(1);
+  return found[0] ?? null;
+}
+
 /** First accepted event verifies the site; idempotent (only when still null). */
 async function markVerified(
   db: Database,
-  siteId: number,
-  verifiedAt: Date | null,
+  publicId: string,
+  matched: CachedSite,
 ): Promise<void> {
-  if (verifiedAt !== null) return;
+  if (matched.verifiedAt !== null) return;
+  const at = new Date();
   await db
     .update(site)
-    .set({ verifiedAt: new Date() })
-    .where(and(eq(site.id, siteId), isNull(site.verifiedAt)));
+    .set({ verifiedAt: at })
+    .where(and(eq(site.id, matched.id), isNull(site.verifiedAt)));
+  markSiteVerified(publicId, at);
+}
+
+/**
+ * True for a foreign-key violation on insert: the cached site was deleted
+ * (by another process, within the cache TTL) after it was looked up.
+ */
+function isMissingSiteError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const outer = err as Record<string, unknown>;
+  const source = (
+    outer.cause && typeof outer.cause === "object" ? outer.cause : outer
+  ) as Record<string, unknown>;
+  return source.code === "23503";
 }
 
 /**
@@ -65,6 +100,7 @@ async function readBodyCapped(
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
   const start = Date.now();
+  let sidForCleanup: string | null = null;
   try {
     // 1. Size cap before doing any work.
     const declared = req.headers.get("content-length");
@@ -85,19 +121,12 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       return apiError("invalid_payload");
     }
     const beacon = validation.value;
+    sidForCleanup = beacon.sid;
 
-    // 3. Resolve the site by public id.
+    // 3. Resolve the site by public id, from a short-lived in-memory cache so
+    // a flood is not a database query per request.
     const db = getDb();
-    const found = await db
-      .select({
-        id: site.id,
-        domain: site.domain,
-        verifiedAt: site.verifiedAt,
-      })
-      .from(site)
-      .where(eq(site.publicId, beacon.sid))
-      .limit(1);
-    const matched = found[0];
+    const matched = await lookupSite(beacon.sid, loadSite);
     if (!matched) {
       logger.info("ingest_rejected", { code: "unknown_site", status: 403 });
       return apiError("unknown_site");
@@ -166,7 +195,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       await db
         .insert(customEventRaw)
         .values({ siteId: matched.id, name: beacon.name });
-      await markVerified(db, matched.id, matched.verifiedAt);
+      await markVerified(db, beacon.sid, matched);
 
       logger.info("ingest_accepted", {
         siteId: matched.id,
@@ -196,7 +225,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       visitorHash,
     });
 
-    await markVerified(db, matched.id, matched.verifiedAt);
+    await markVerified(db, beacon.sid, matched);
 
     logger.info("ingest_accepted", {
       siteId: matched.id,
@@ -209,6 +238,11 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     });
     return accepted();
   } catch (err) {
+    if (isMissingSiteError(err)) {
+      if (sidForCleanup) invalidateSite(sidForCleanup);
+      logger.info("ingest_rejected", { code: "unknown_site", status: 403 });
+      return apiError("unknown_site");
+    }
     logger.error("ingest_error", {
       message: err instanceof Error ? err.message : "unknown",
       durationMs: Date.now() - start,
