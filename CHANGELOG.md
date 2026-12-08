@@ -67,6 +67,9 @@ version number and date will be added when the first release is cut.
   `TEST_DATABASE_URL` is unset. It truncates every table, so following the
   README without that variable wiped the dev database; it now uses the
   documented `pulse_test` default, which `.env.example` also sets.
+- Bot beacons are dropped before the ingest rate limit. A rendering crawler
+  running the snippet from many addresses used to drain the site's bucket, and
+  real visitors' pageviews were refused with `429` and lost.
 - On single-page sites the snippet sends `document.referrer` with the landing
   pageview only. Every in-app navigation used to repeat it, so the top
   referrers list credited all of a visitor's later pageviews to the site they

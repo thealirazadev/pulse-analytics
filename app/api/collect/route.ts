@@ -134,19 +134,9 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       return accepted();
     }
 
-    // 6. Rate limit per client and per site. The IP is held in memory only
-    // (the limiter keeps a keyed hash of it) and never stored or logged.
-    const ip = resolveClientIp(req.headers, getEnv().TRUSTED_PROXY_HOPS);
-    if (!allowRequest(beacon.sid, ip)) {
-      logger.info("ingest_rejected", {
-        code: "rate_limited",
-        status: 429,
-        siteId: matched.id,
-      });
-      return apiError("rate_limited");
-    }
-
-    // 7. Drop bots: accept, store nothing.
+    // 6. Drop bots: accept, store nothing. This runs before the rate limit so
+    // crawler beacons, which are never stored, cannot use up the site's budget
+    // and get real visitors' pageviews refused.
     const userAgent = req.headers.get("user-agent") ?? "";
     if (isBot(userAgent)) {
       logger.info("ingest_accepted", {
@@ -157,6 +147,18 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         durationMs: Date.now() - start,
       });
       return accepted();
+    }
+
+    // 7. Rate limit per client and per site. The IP is held in memory only
+    // (the limiter keeps a keyed hash of it) and never stored or logged.
+    const ip = resolveClientIp(req.headers, getEnv().TRUSTED_PROXY_HOPS);
+    if (!allowRequest(beacon.sid, ip)) {
+      logger.info("ingest_rejected", {
+        code: "rate_limited",
+        status: 429,
+        siteId: matched.id,
+      });
+      return apiError("rate_limited");
     }
 
     // 8a. Custom event: counts only. No device, no geo, no IP, no visitor hash.

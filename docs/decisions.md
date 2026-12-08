@@ -64,8 +64,10 @@ deployment assumption.
 
 `/api/collect` checks, in order: a 1 KB body cap (`413`), hand-rolled payload validation and path
 normalization with query and fragment stripped (`400`), site lookup plus an Origin or Referer match
-against the site's domain (`403`), Do Not Track and Global Privacy Control, a per-site token bucket
-of 10/s with a burst of 50 (`429`), and bot user agents. DNT, GPC and bot drops return the same
+against the site's domain (`403`), Do Not Track and Global Privacy Control, bot user agents, and
+per-client and per-site token buckets (`429`; the site's defaults to 10/s with a burst of 50 and
+is configurable). Bots are dropped before the buckets, so a rendering crawler cannot use up the
+site's budget and get real visitors refused. DNT, GPC and bot drops return the same
 `202` as a stored event, with no body and no `Set-Cookie`, so a probe cannot tell a tracked site
 from an untracked one. An event is always attributed to the site its own site id names, and the
 origin must match that site, so one site cannot poison another's numbers.

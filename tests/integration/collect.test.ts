@@ -214,6 +214,29 @@ describe("POST /api/collect", () => {
     expect(await eventCount()).toBe(0);
   });
 
+  it("does not let crawler traffic use up the site's rate limit", async () => {
+    await seedSite();
+    // A rendering crawler runs the snippet from many addresses at once. Its
+    // beacons are dropped anyway, so they must not drain the site's bucket
+    // (default burst 50) and get real visitors' pageviews refused.
+    for (let i = 0; i < 60; i++) {
+      const res = await POST(
+        collectRequest(
+          { sid: SID, p: `/crawled/${i}` },
+          {
+            "user-agent": "Mozilla/5.0 (compatible; Googlebot/2.1)",
+            "x-forwarded-for": `192.0.2.${i + 1}`,
+          },
+        ),
+      );
+      expect(res.status).toBe(202);
+    }
+
+    const res = await POST(collectRequest({ sid: SID, p: "/" }));
+    expect(res.status).toBe(202);
+    expect(await eventCount()).toBe(1);
+  });
+
   it("rate limits sustained traffic with 429", async () => {
     await seedSite();
     let sawLimit = false;
