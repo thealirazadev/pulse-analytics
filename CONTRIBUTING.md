@@ -21,7 +21,7 @@ tests:
 ```bash
 docker run -d --name pulse-pg \
   -e POSTGRES_USER=pulse -e POSTGRES_PASSWORD=pulse -e POSTGRES_DB=pulse \
-  -p 5432:5432 postgres:16
+  -p 127.0.0.1:5432:5432 postgres:16
 
 docker exec pulse-pg psql -U pulse -d pulse -c "CREATE DATABASE pulse_test;"
 ```

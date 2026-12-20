@@ -58,7 +58,7 @@ These are genuine captures of the running app reading a seeded demo database
 ```bash
 docker run -d --name pulse-pg \
   -e POSTGRES_USER=pulse -e POSTGRES_PASSWORD=pulse -e POSTGRES_DB=pulse \
-  -p 5432:5432 postgres:16
+  -p 127.0.0.1:5432:5432 postgres:16
 ```
 
 ## Setup
@@ -179,6 +179,10 @@ Both must be whole numbers; an invalid value fails the ingest request with a
 clear message in the server log rather than silently using the default. The
 limit is per process and in memory, so a restart resets it.
 
+Each client (one IP on one site) also has its own fixed bucket of 2 events per
+second with a burst of 20, so a single flooder is refused before it can use up
+the site's budget for everyone else. That per-client limit is not configurable.
+
 ## Test
 
 Unit, component, and integration tests run with Vitest. Integration tests need a
@@ -270,10 +274,11 @@ from SQL for no benefit here.
 
 **Hand-rolled auth instead of an auth library.** One admin with env-configured
 credentials does not justify NextAuth or a session store. `node:crypto`
-supplies scrypt for the password hash, HMAC-SHA-256 for a stateless signed
-session cookie, SHA-256 for visitor hashes, and `randomBytes` for salts. The
-cookie _is_ the session - there is no server-side session table. One
-consequence worth naming: `proxy.ts` performs a presence-only cookie
+supplies scrypt for the password hash, HMAC-SHA-256 for a signed session
+cookie, SHA-256 for visitor hashes, and `randomBytes` for salts. The cookie
+carries the session; the only server-side state is the `revoked_session` table,
+which holds the ids of sessions ended by logout until they would have expired.
+One consequence worth naming: `proxy.ts` performs a presence-only cookie
 gate; authoritative
 signature and expiry verification happens in every guarded route handler and
 server component, so a forged cookie passes the gate but fails at the data
