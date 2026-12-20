@@ -7,8 +7,8 @@ import { SESSION_COOKIE, SESSION_MAX_AGE_SECONDS } from "./constants";
 
 /**
  * The session cookie is a self-contained, HMAC-signed token: base64url(payload)
- * "." hex(signature). No server-side store — the signature and the embedded
- * expiry are the whole session. Tampered or expired tokens verify to null.
+ * "." hex(signature). The signature and the embedded expiry carry the session,
+ * so there is no session store; tampered or expired tokens verify to null.
  *
  * The signing key is derived from SESSION_SECRET together with the current
  * ADMIN_EMAIL and ADMIN_PASSWORD_HASH, so changing the admin password (or

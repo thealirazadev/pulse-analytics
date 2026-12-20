@@ -104,6 +104,9 @@ version number and date will be added when the first release is cut.
   reproducible ingest and rollup benchmarks.
 - `SECURITY.md` (privacy invariants, scope, deployment assumptions),
   `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, issue and pull-request templates.
+- The local Postgres `docker run` in the README and `CONTRIBUTING.md` publishes
+  port 5432 on 127.0.0.1 only, since the example password is public. The README
+  now describes the per-client ingest limit and the `revoked_session` table.
 
 ### Infrastructure
 
