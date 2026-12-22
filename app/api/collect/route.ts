@@ -17,6 +17,7 @@ import {
 import { reduceReferrer } from "@/lib/ingest/referrer";
 import { MAX_BEACON_BYTES, validateBeacon } from "@/lib/ingest/validate";
 import { getEnv } from "@/lib/env";
+import { readBodyCapped } from "@/lib/http/body";
 import { logger } from "@/lib/logger";
 import { resolveClientIp } from "@/lib/net/clientIp";
 import { getTodaySalt } from "@/lib/privacy/salt";
@@ -69,33 +70,6 @@ function isMissingSiteError(err: unknown): boolean {
     outer.cause && typeof outer.cause === "object" ? outer.cause : outer
   ) as Record<string, unknown>;
   return source.code === "23503";
-}
-
-/**
- * Read the body as text, giving up as soon as it passes `limit` bytes; null
- * means too large. A chunked request carries no Content-Length, so without this
- * cap `req.text()` would buffer a body of any size before the check ran.
- */
-async function readBodyCapped(
-  req: NextRequest,
-  limit: number,
-): Promise<string | null> {
-  if (!req.body) return "";
-  const reader = req.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > limit) {
-      await reader.cancel();
-      return null;
-    }
-    chunks.push(value);
-  }
-  // TextDecoder matches req.text(): UTF-8, replacement characters, BOM dropped.
-  return new TextDecoder().decode(Buffer.concat(chunks));
 }
 
 export async function POST(req: NextRequest): Promise<NextResponse> {

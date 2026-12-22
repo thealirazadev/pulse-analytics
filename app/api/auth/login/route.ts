@@ -7,6 +7,7 @@ import { createSession } from "@/lib/auth/session";
 import { rejectCrossOrigin } from "@/lib/auth/sameOrigin";
 import { getEnv, isProductionUrl } from "@/lib/env";
 import { apiError } from "@/lib/errors";
+import { LOGIN_BODY_LIMIT, readJsonCapped } from "@/lib/http/body";
 import { logger } from "@/lib/logger";
 import { resolveClientIp } from "@/lib/net/clientIp";
 
@@ -30,14 +31,16 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     return apiError("rate_limited");
   }
 
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return apiError("invalid_credentials");
+  // Capped: this route is reachable without a session, and an uncapped read
+  // would buffer any body (and hand scrypt any password) a caller sends.
+  const parsed = await readJsonCapped(req, LOGIN_BODY_LIMIT);
+  if (!parsed.ok) {
+    return parsed.reason === "too_large"
+      ? apiError("payload_too_large")
+      : apiError("invalid_credentials");
   }
 
-  const record = (body ?? {}) as Record<string, unknown>;
+  const record = (parsed.value ?? {}) as Record<string, unknown>;
   const email = typeof record.email === "string" ? record.email : "";
   const password = typeof record.password === "string" ? record.password : "";
 

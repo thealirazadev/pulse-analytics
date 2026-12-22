@@ -40,6 +40,17 @@ describe("sites CRUD api", () => {
   beforeEach(truncateAll);
   afterAll(closeDb);
 
+  it("refuses an oversized create body with 413", async () => {
+    const res = await createSite(
+      authed("/api/sites", "POST", {
+        domain: "example.com",
+        name: "x".repeat(32 * 1024),
+      }),
+    );
+    expect(res.status).toBe(413);
+    expect(await getDb().select().from(site)).toHaveLength(0);
+  });
+
   it("creates a site and lists it", async () => {
     const res = await createSite(
       authed("/api/sites", "POST", { domain: "example.com", name: "Example" }),

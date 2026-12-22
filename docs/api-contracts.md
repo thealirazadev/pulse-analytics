@@ -68,7 +68,8 @@ Public, rate-limited (5 attempts/min per source; the limiter key is held in memo
 ```
 
 - `204` - credentials match `ADMIN_EMAIL` + `ADMIN_PASSWORD_HASH` (scrypt). Sets `pulse_session`: HttpOnly, SameSite=Lax, Path=/, Secure in production, HMAC-signed payload `{ sub, sid, exp }`, 7-day expiry. The signing key is bound to the current admin email and password hash, so changing either signs every session out.
-- `401` `invalid_credentials` - either field wrong (response does not say which).
+- `401` `invalid_credentials` - either field wrong (response does not say which), or a body that is not JSON.
+- `413` `payload_too_large` - body over 4 KB; it is not read past that.
 - `429` `rate_limited`.
 
 ### POST /api/auth/logout
@@ -100,6 +101,7 @@ All require the session cookie (`401` otherwise). Sites are addressed by `public
 - `201` - the site object (same shape as above).
 - `400` `invalid_payload` - bad domain or name.
 - `409` `conflict` - domain already registered.
+- `413` `payload_too_large` - body over 16 KB; it is not read past that.
 
 ### GET /api/sites/{id}
 
@@ -147,6 +149,7 @@ by their numeric `id` (admin-only; no public surface).
 - `400` `invalid_payload`: bad `kind`, `name`, or `match`, or a missing `site`.
 - `404` `not_found`: unknown `site`.
 - `409` `conflict`: the site already has a goal for this (kind, target).
+- `413` `payload_too_large`: body over 16 KB; it is not read past that.
 
 ### DELETE /api/goals/{id}
 

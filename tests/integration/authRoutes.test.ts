@@ -81,6 +81,52 @@ describe("auth routes", () => {
     expect(last).toBe(429);
   });
 
+  it("refuses an oversized login body with 413 before checking it", async () => {
+    const res = await login(
+      loginRequest({ email: EMAIL, password: "p".repeat(64 * 1024) }),
+    );
+    expect(res.status).toBe(413);
+    await expect(res.json()).resolves.toMatchObject({
+      error: { code: "payload_too_large" },
+    });
+    expect(res.headers.get("set-cookie")).toBeNull();
+  });
+
+  it("stops reading a chunked login body once it passes the cap", async () => {
+    let pulls = 0;
+    const chunk = new TextEncoder().encode("a".repeat(512));
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulls += 1;
+        if (pulls > 10_000) controller.close();
+        else controller.enqueue(chunk);
+      },
+    });
+    // No Content-Length, as with Transfer-Encoding: chunked.
+    const init = {
+      method: "POST",
+      headers: { "x-forwarded-for": "10.0.0.1" },
+      body,
+      duplex: "half" as const,
+    };
+    const res = await login(
+      new NextRequest("http://localhost:3000/api/auth/login", init),
+    );
+    expect(res.status).toBe(413);
+    expect(pulls).toBeLessThan(20);
+  });
+
+  it("answers a malformed login body with invalid_credentials", async () => {
+    const res = await login(
+      new NextRequest("http://localhost:3000/api/auth/login", {
+        method: "POST",
+        headers: { "x-forwarded-for": "10.0.0.1" },
+        body: "{not json",
+      }),
+    );
+    expect(res.status).toBe(401);
+  });
+
   it("keeps rate limiting when the caller rotates a spoofed X-Forwarded-For", async () => {
     // Behind one proxy the caller controls everything left of the last entry,
     // so changing it must not reset the attempt budget.

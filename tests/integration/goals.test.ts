@@ -42,6 +42,19 @@ describe("goals CRUD api", () => {
   beforeEach(truncateAll);
   afterAll(closeDb);
 
+  it("refuses an oversized create body with 413", async () => {
+    const res = await createGoal(
+      authed("/api/goals", "POST", {
+        site: SID,
+        kind: "event",
+        name: "x".repeat(32 * 1024),
+        match: "signup",
+      }),
+    );
+    expect(res.status).toBe(413);
+    expect(await getDb().select().from(goal)).toHaveLength(0);
+  });
+
   it("creates path and event goals and lists them for the site", async () => {
     await seedSite();
     const path = await createGoal(

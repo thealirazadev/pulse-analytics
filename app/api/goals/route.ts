@@ -5,6 +5,7 @@ import { rejectCrossOrigin } from "@/lib/auth/sameOrigin";
 import { getDb, getSql } from "@/lib/db/client";
 import { goal, site, type Goal } from "@/lib/db/schema";
 import { apiError } from "@/lib/errors";
+import { DASHBOARD_BODY_LIMIT, readJsonCapped } from "@/lib/http/body";
 import { backfillGoal } from "@/lib/goals/backfill";
 import { serializeGoal } from "@/lib/goals/serialize";
 import { validateGoal } from "@/lib/goals/validate";
@@ -92,14 +93,14 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   if (crossOrigin) return crossOrigin;
   if (!(await readRequestSession(req))) return apiError("unauthorized");
 
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return apiError("invalid_payload");
+  const parsed = await readJsonCapped(req, DASHBOARD_BODY_LIMIT);
+  if (!parsed.ok) {
+    return apiError(
+      parsed.reason === "too_large" ? "payload_too_large" : "invalid_payload",
+    );
   }
 
-  const record = (body ?? {}) as Record<string, unknown>;
+  const record = (parsed.value ?? {}) as Record<string, unknown>;
   const publicId = typeof record.site === "string" ? record.site : null;
   if (!publicId) return apiError("invalid_payload");
 
