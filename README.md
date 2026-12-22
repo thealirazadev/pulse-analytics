@@ -304,7 +304,10 @@ PostgreSQL 16.14 in Docker, Next.js 15.5 production build (`next start`). The
 load generator, the app server, and Postgres all share this one machine, and
 other containers were running, so these are conservative lower bounds rather
 than tuned peak figures. `GEOIP_DB_PATH` was empty, so no geo lookup was
-performed.
+performed. These runs predate the Next.js 16 upgrade, the short-lived site
+cache on the ingest path, and the single-pass day recompute (one statement for
+all pageview rollups instead of five), so treat them as a historical baseline
+and re-run the scripts below for current figures.
 
 **Ingest throughput** - `POST /api/collect` over HTTP, 20,000 requests at
 concurrency 64, spread over 500 registered sites so the per-site rate limiter
