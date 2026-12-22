@@ -50,6 +50,9 @@ export function TimeseriesChart({
     const options: uPlot.Options = {
       width: el.clientWidth || 600,
       height: 280,
+      // Buckets are UTC hours and days; uPlot labels in the browser's zone
+      // unless told otherwise, which shifts every day onto its neighbour.
+      tzDate: (ts) => uPlot.tzDate(new Date(ts * 1000), "Etc/UTC"),
       cursor: { points: { size: 8 } },
       legend: { show: true },
       scales: {
