@@ -177,6 +177,40 @@ describe("goals CRUD api", () => {
     expect(missing.status).toBe(404);
   });
 
+  it("answers ids that are not a plain goal id with 404", async () => {
+    const siteRows = await getDb()
+      .insert(site)
+      .values({ publicId: SID, domain: "goals.example.com", name: "Goals" })
+      .returning({ id: site.id });
+    const rows = await getDb()
+      .insert(goal)
+      .values({
+        siteId: siteRows[0]!.id,
+        kind: "path",
+        name: "TY",
+        matchValue: "/thank-you",
+      })
+      .returning({ id: goal.id });
+    const goalId = rows[0]!.id;
+
+    // Spellings Number() reads as this goal's id, and ids past the int range.
+    for (const id of [
+      `${goalId}.0`,
+      ` ${goalId}`,
+      `0${goalId}`,
+      `0x${goalId.toString(16)}`,
+      "2147483648",
+      "99999999999999999999",
+    ]) {
+      const res = await deleteGoal(
+        authed(`/api/goals/${encodeURIComponent(id)}`, "DELETE"),
+        idParams(id),
+      );
+      expect(res.status, id).toBe(404);
+    }
+    expect(await getDb().select().from(goal)).toHaveLength(1);
+  });
+
   it("requires a session for every route", async () => {
     expect((await listGoals(anon("/api/goals?site=x", "GET"))).status).toBe(401);
     expect((await createGoal(anon("/api/goals", "POST"))).status).toBe(401);
