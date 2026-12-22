@@ -47,6 +47,12 @@ version number and date will be added when the first release is cut.
 
 ### Fixed
 
+- Login, site creation and goal creation read at most 4 KB, 16 KB and 16 KB
+  of body and answer `413` past that. They buffered a body of any size, and
+  login passed whatever password arrived to scrypt.
+- `DELETE /api/goals/{id}` accepts only a plain decimal id: `1.0` or `0x10`
+  no longer delete another goal, and an id past the int range is a `404`, not
+  a `500`.
 - The dashboard chart labels its hours and days in UTC, like the buckets it
   plots. It used the browser's time zone, so west of UTC every daily point sat
   under the previous day's label.
