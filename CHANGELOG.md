@@ -47,6 +47,9 @@ version number and date will be added when the first release is cut.
 
 ### Fixed
 
+- The dashboard chart labels its hours and days in UTC, like the buckets it
+  plots. It used the browser's time zone, so west of UTC every daily point sat
+  under the previous day's label.
 - The rollup job no longer prunes raw rows on a UTC day it has not finished.
   After a gap longer than about six days, a catch-up run used to delete the
   rest of the day it stopped in, and the next run overwrote that day's daily
